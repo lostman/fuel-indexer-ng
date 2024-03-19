@@ -8,6 +8,7 @@ mod ecal_load;
 mod ecal_print;
 mod ecal_save;
 mod ecal_type_id;
+mod visitor;
 
 fuels::macros::abigen!(Contract(
     name = "MyContract",
