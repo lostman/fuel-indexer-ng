@@ -1,5 +1,5 @@
-use fuel_abi_types::abi::program::TypeDeclaration;
-use fuels::types::Token;
+use fuel_abi_types::abi::program::{TypeApplication, TypeDeclaration};
+use fuels::types::{Token, U256};
 
 use crate::abi::ABI;
 use crate::extensions::*;
@@ -13,6 +13,9 @@ pub trait Visitor {
     fn visit_u16(&mut self, value: u16) -> Self::Output;
     fn visit_u32(&mut self, value: u32) -> Self::Output;
     fn visit_u64(&mut self, value: u64) -> Self::Output;
+    fn visit_u128(&mut self, value: u128) -> Self::Output;
+    fn visit_u256(&mut self, value: &U256) -> Self::Output;
+    fn visit_b256(&mut self, value: &[u8; 32]) -> Self::Output;
     fn visit_struct(&mut self, name: &str, fields: &[(String, SwayValue)]) -> Self::Output;
     fn visit_enum(&mut self, variant: &str, value: &Box<SwayValue>) -> Self::Output;
     fn visit_tuple(&mut self, elems: &[SwayValue]) -> Self::Output;
@@ -57,6 +60,18 @@ impl Visitor for PrettyPrintVisitor {
         format!("{value}")
     }
 
+    fn visit_u128(&mut self, value: u128) -> Self::Output {
+        format!("{value}")
+    }
+
+    fn visit_u256(&mut self, value: &U256) -> Self::Output {
+        hex::encode(Into::<[u8; 32]>::into(value.to_owned()))
+    }
+
+    fn visit_b256(&mut self, value: &[u8; 32]) -> Self::Output {
+        hex::encode(value)
+    }
+
     fn visit_struct(&mut self, struct_name: &str, fields: &[(String, SwayValue)]) -> Self::Output {
         self.indent += 4;
 
@@ -99,14 +114,14 @@ impl Visitor for PrettyPrintVisitor {
 #[derive(Debug)]
 pub enum BaseValue {
     Unit,
+    Bool(bool),
     U8(u8),
     U16(u16),
     U32(u32),
     U64(u64),
-    // U128(Token),
-    // U256(Token),
-    Bool(bool),
-    // B256(Token),
+    U128(u128),
+    U256(U256),
+    B256([u8; 32]),
     // RawSlice(Vec<u64>),
     // Bytes(Vec<u8>),
     // String(String),
@@ -117,11 +132,12 @@ pub enum SwayValue {
     Base(BaseValue),
     Array(Vec<SwayValue>),
     Vector(Vec<SwayValue>),
+    Struct(StructValue),
+    Enum(EnumValue),
+    Tuple(Vec<SwayValue>),
+    Option(String, Box<SwayValue>),
     // StringSlice(StaticStringToken),
     // StringArray(StaticStringToken),
-    Struct(StructValue),
-    Enum(EnumValue), //(Box<EnumSelector>),
-    Tuple(Vec<SwayValue>),
 }
 
 #[derive(Debug)]
@@ -146,9 +162,9 @@ impl SwayValue {
             Token::U16(x) => SwayValue::Base(BaseValue::U16(x)),
             Token::U32(x) => SwayValue::Base(BaseValue::U32(x)),
             Token::U64(x) => SwayValue::Base(BaseValue::U64(x)),
-            Token::U128(_) => unimplemented!(),
-            Token::U256(_) => unimplemented!(),
-            Token::B256(_) => unimplemented!(),
+            Token::U128(x) => SwayValue::Base(BaseValue::U128(x)),
+            Token::U256(x) => SwayValue::Base(BaseValue::U256(x)),
+            Token::B256(x) => SwayValue::Base(BaseValue::B256(x)),
             Token::Struct(toks) => {
                 let decls: Vec<TypeDeclaration> = type_decl.decl_fields(&abi);
                 let comps = type_decl.components.as_ref().unwrap();
@@ -179,8 +195,10 @@ impl SwayValue {
                     .strip_prefix("enum ")
                     .unwrap()
                     .to_string();
+                // e.g. Option::None
                 let variant = type_name + "::" + &variant_type.name;
                 let value = Box::new(SwayValue::new(&abi, variant_type.type_id, variant_token));
+
                 SwayValue::Enum(EnumValue { variant, value })
             }
             Token::Tuple(xs) => {
@@ -192,22 +210,8 @@ impl SwayValue {
                 }
                 SwayValue::Tuple(elems)
             }
-            Token::Array(xs) => {
-                let inner_type = &type_decl.components.as_ref().unwrap()[0];
-                let mut elems = vec![];
-                for tok in xs.into_iter() {
-                    elems.push(SwayValue::new(&abi, inner_type.type_id, tok))
-                }
-                SwayValue::Array(elems)
-            }
-            Token::Vector(xs) => {
-                let inner_type = &type_decl.components.as_ref().unwrap()[0];
-                let mut elems = vec![];
-                for tok in xs.into_iter() {
-                    elems.push(SwayValue::new(&abi, inner_type.type_id, tok))
-                }
-                SwayValue::Vector(elems)
-            }
+            Token::Array(xs) => SwayValue::Array(Self::new_array_helper(abi, type_decl, xs)),
+            Token::Vector(xs) => SwayValue::Vector(Self::new_array_helper(abi, type_decl, xs)),
             Token::StringSlice(_) => unimplemented!(),
             Token::StringArray(_) => unimplemented!(),
             Token::Bytes(_) => unimplemented!(),
@@ -228,14 +232,52 @@ impl SwayValue {
                 BaseValue::U16(value) => visitor.visit_u16(value),
                 BaseValue::U32(value) => visitor.visit_u32(value),
                 BaseValue::U64(value) => visitor.visit_u64(value),
+                BaseValue::U128(value) => visitor.visit_u128(value),
+                BaseValue::U256(value) => visitor.visit_u256(&value),
+                BaseValue::B256(value) => visitor.visit_b256(&value),
             },
             SwayValue::Struct(StructValue { name, fields }) => visitor.visit_struct(&name, fields),
             SwayValue::Enum(EnumValue { variant, value }) => visitor.visit_enum(&variant, value),
             SwayValue::Tuple(values) => visitor.visit_tuple(&values),
             SwayValue::Array(values) => visitor.visit_array(&values),
             SwayValue::Vector(values) => visitor.visit_vector(&values),
-            _ => unimplemented!("{self:#?}"),
+            SwayValue::Option(variant, value) => visitor.visit_enum(variant, value),
         }
+    }
+
+    fn new_array_helper(abi: &ABI, type_decl: &TypeDeclaration, xs: Vec<Token>) -> Vec<SwayValue> {
+        // The type of the values contained in the Array
+        let elem_type = &type_decl.components.as_ref().unwrap()[0];
+
+        // Special case for Option<T>
+        let elem_decl = abi.types.get(&elem_type.type_id).unwrap();
+        let elem_is_option = elem_decl.is_option();
+
+        let mut elems = vec![];
+        for tok in xs.into_iter() {
+            // Special case for Option<T>
+            if elem_is_option {
+                // Unwrap the Option constructor. This will leave us
+                // with either () for None or T for Some.
+                let (n, tok, _) = tok.as_enum();
+
+                // The type argument [0] of Option<T> is the type T
+                let inner_type: &TypeApplication = &elem_type.type_arguments.as_ref().unwrap()[0];
+
+                // Some or None
+                let variant = elem_decl.components.as_ref().unwrap()[n as usize]
+                    .name
+                    .clone();
+
+                elems.push(SwayValue::Option(
+                    variant,
+                    Box::new(SwayValue::new(&abi, inner_type.type_id, tok)),
+                ))
+            } else {
+                elems.push(SwayValue::new(&abi, elem_type.type_id, tok))
+            };
+        }
+        elems
     }
 }
 

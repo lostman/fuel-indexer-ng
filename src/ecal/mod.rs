@@ -10,11 +10,6 @@ mod ecal_save;
 mod ecal_type_id;
 mod visitor;
 
-fuels::macros::abigen!(Contract(
-    name = "MyContract",
-    abi = "sway/scripts/mystruct-indexer/out/debug/mystruct-indexer-abi.json"
-));
-
 const DECODER_CONFIG: DecoderConfig = DecoderConfig {
     max_depth: 45,
     max_tokens: 100_000,
