@@ -93,15 +93,15 @@ impl Visitor for PrettyPrintVisitor {
 #[cfg(test)]
 mod test {
     use super::{
-        super::{BaseValue, EnumValue, StructValue, SwayValue},
+        super::{BaseValue, SwayValue},
         *,
     };
 
     #[test]
     fn test() {
-        let value = SwayValue::Struct(StructValue {
-            name: "S".to_string(),
-            fields: vec![
+        let value = SwayValue::Struct(
+            "S".to_string(),
+            vec![
                 ("u8_field".to_string(), SwayValue::Base(BaseValue::U8(32))),
                 (
                     "arr_field".to_string(),
@@ -123,33 +123,27 @@ mod test {
                 ),
                 (
                     "struct_field".to_string(),
-                    SwayValue::Struct(StructValue {
-                        name: "T".to_string(),
-                        fields: vec![],
-                    }),
+                    SwayValue::Struct("T".to_string(), vec![]),
                 ),
                 (
                     "arr_struct_field".to_string(),
                     SwayValue::Array(vec![
-                        SwayValue::Struct(StructValue {
-                            name: "T".to_string(),
-                            fields: vec![],
-                        }),
-                        SwayValue::Struct(StructValue {
-                            name: "K".to_string(),
-                            fields: vec![],
-                        }),
+                        SwayValue::Struct("T".to_string(), vec![]),
+                        SwayValue::Struct(
+                            "K".to_string(),
+                            vec![("k".to_string(), SwayValue::Base(BaseValue::U8(0u8)))],
+                        ),
                     ]),
                 ),
                 (
                     "enum_field".to_string(),
-                    SwayValue::Enum(EnumValue {
-                        variant: "E::A".to_string(),
-                        value: Box::new(SwayValue::Base(BaseValue::Unit)), // Assuming enum A has no associated data
-                    }),
+                    SwayValue::Enum(
+                        "E::A".to_string(),
+                        Box::new(SwayValue::Base(BaseValue::Unit)),
+                    ),
                 ),
             ],
-        });
+        );
 
         let mut visitor = PrettyPrintVisitor::new();
         let result = value.accept(&mut visitor);
@@ -161,6 +155,7 @@ mod test {
     },
     arr_struct_field = [T {
     }, K {
+        k = 0
     }],
     enum_field = E::A(())
 }";

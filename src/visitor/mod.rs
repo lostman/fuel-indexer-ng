@@ -46,24 +46,13 @@ pub enum SwayValue {
     Base(BaseValue),
     Array(Vec<SwayValue>),
     Vector(Vec<SwayValue>),
-    Struct(StructValue),
-    Enum(EnumValue),
+    // (Name, Fields), e.g. ("S", vec![])
+    Struct(String, Vec<(String, SwayValue)>),
+    // (Variant, Value), e.g. ("Some", SwayValue::U8(0u8))
+    Enum(String, Box<SwayValue>),
     Tuple(Vec<SwayValue>),
-    Option(String, Box<SwayValue>),
     // StringSlice(StaticStringToken),
     // StringArray(StaticStringToken),
-}
-
-#[derive(Debug)]
-pub struct StructValue {
-    name: String,
-    fields: Vec<(String, SwayValue)>,
-}
-
-#[derive(Debug)]
-pub struct EnumValue {
-    variant: String,
-    value: Box<SwayValue>,
 }
 
 impl SwayValue {
@@ -98,7 +87,7 @@ impl SwayValue {
                     .unwrap()
                     .to_string();
 
-                SwayValue::Struct(StructValue { name, fields })
+                SwayValue::Struct(name, fields)
             }
             Token::Enum(enum_selector) => {
                 let (n, variant_token, _) = *enum_selector;
@@ -113,7 +102,7 @@ impl SwayValue {
                 let variant = type_name + "::" + &variant_type.name;
                 let value = Box::new(SwayValue::new(&abi, variant_type.type_id, variant_token));
 
-                SwayValue::Enum(EnumValue { variant, value })
+                SwayValue::Enum(variant, value)
             }
             Token::Tuple(xs) => {
                 let comps = type_decl.components.as_ref().unwrap();
@@ -150,12 +139,11 @@ impl SwayValue {
                 BaseValue::U256(value) => visitor.visit_u256(&value),
                 BaseValue::B256(value) => visitor.visit_b256(&value),
             },
-            SwayValue::Struct(StructValue { name, fields }) => visitor.visit_struct(&name, fields),
-            SwayValue::Enum(EnumValue { variant, value }) => visitor.visit_enum(&variant, value),
+            SwayValue::Struct(name, fields) => visitor.visit_struct(&name, fields),
+            SwayValue::Enum(variant, value) => visitor.visit_enum(&variant, value),
             SwayValue::Tuple(values) => visitor.visit_tuple(&values),
             SwayValue::Array(values) => visitor.visit_array(&values),
             SwayValue::Vector(values) => visitor.visit_vector(&values),
-            SwayValue::Option(variant, value) => visitor.visit_enum(variant, value),
         }
     }
 
@@ -183,7 +171,7 @@ impl SwayValue {
                     .name
                     .clone();
 
-                elems.push(SwayValue::Option(
+                elems.push(SwayValue::Enum(
                     variant,
                     Box::new(SwayValue::new(&abi, inner_type.type_id, tok)),
                 ))
