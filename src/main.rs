@@ -17,6 +17,7 @@ mod extensions;
 mod prisma;
 mod sql;
 mod types;
+mod visitor;
 
 use crate::abi::{print_abi, ABI};
 use crate::ecal::MyEcal;

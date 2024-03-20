@@ -5,6 +5,8 @@ use fuel_vm::{
 };
 use fuels::core::codec::ABIDecoder;
 
+use crate::visitor::{pretty_print::PrettyPrintVisitor, SwayValue};
+
 pub fn println<S, Tx>(vm: &mut Interpreter<S, Tx, super::MyEcal>, rb: RegId) -> SimpleResult<()> {
     let start = std::time::Instant::now();
 
@@ -28,7 +30,6 @@ pub fn println<S, Tx>(vm: &mut Interpreter<S, Tx, super::MyEcal>, rb: RegId) -> 
         .decode(&param_type, data.as_ref())
         .expect(&format!("{param_type:#?}"));
 
-    use crate::ecal::visitor::*;
     let mut visitor = PrettyPrintVisitor::new();
     let value = SwayValue::new(&vm.ecal_state().abi, type_id, token);
     let result = value.accept(&mut visitor);

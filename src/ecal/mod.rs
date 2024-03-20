@@ -8,7 +8,6 @@ mod ecal_load;
 mod ecal_print;
 mod ecal_save;
 mod ecal_type_id;
-mod visitor;
 
 const DECODER_CONFIG: DecoderConfig = DecoderConfig {
     max_depth: 45,
