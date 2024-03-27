@@ -1,4 +1,3 @@
-use std::env::var;
 use std::hash::Hash;
 
 use fuel_abi_types::abi::program::{TypeApplication, TypeDeclaration};
@@ -43,11 +42,6 @@ pub trait Visitor {
         elems: &[SwayValue],
     ) -> Self::Output;
     fn visit_vector(&mut self, type_name: &str, elems: &[SwayValue]) -> Self::Output;
-}
-
-pub struct TypedValue {
-    pub value: SwayValue,
-    pub type_decl: TypeDeclaration,
 }
 
 #[derive(Clone, Debug, Hash)]

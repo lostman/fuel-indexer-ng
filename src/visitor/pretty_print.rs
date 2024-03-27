@@ -2,8 +2,6 @@ use fuels::types::U256;
 
 use super::{ParentMetadata, SwayValue, Visitor};
 
-use std::{cell::RefCell, sync::Arc};
-
 pub struct PrettyPrintVisitor {
     indent: usize,
 }

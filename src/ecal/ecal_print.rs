@@ -7,20 +7,21 @@ use fuels::core::codec::ABIDecoder;
 
 use crate::visitor::{pretty_print::PrettyPrintVisitor, SwayValue};
 
-// This code defines a function called println that takes two arguments:
-// vm: A mutable reference to an Interpreter instance.
-// rb: A RegId representing a register containing the address of the data to print.
-// The function performs the following steps:
-// Read data from memory:
-// It retrieves the address from the register rb.
-// It reads three 64-bit values from memory starting at the retrieved address. These values represent the type ID, address, and size of the data to print.
-// It reads the actual data based on the retrieved address and size.
-// Decode data:
-// It uses the type ID to obtain the corresponding parameter type from the ABI.
-// It decodes the data using the ABI decoder and the retrieved parameter type.
-// Pretty print:
+// This code defines a function that can print any Sway value to STDOUT.
 //
-
+// The function takes two arguments:
+//     vm: A mutable reference to an Interpreter instance.
+//     rb: A RegId representing a register containing the address of the data to print.
+// And performs the following steps:
+// 1) Read data from memory:
+//      It retrieves the address from the register rb.
+//      It reads three 64-bit values from memory starting at the retrieved address. These values represent the type ID, address, and size of the data to print.
+//      It reads the actual data based on the retrieved address and size.
+// 2) Decode data:
+//      It uses the type ID to obtain the corresponding parameter type from the ABI.
+//      It decodes the data using the ABI decoder and the retrieved parameter type.
+// 3) Pretty print:
+//      It converts the value to a String and prints it.
 pub fn println<S, Tx>(vm: &mut Interpreter<S, Tx, super::MyEcal>, rb: RegId) -> SimpleResult<()> {
     let start = std::time::Instant::now();
 

@@ -17,16 +17,10 @@ mod sql {
     };
 
     pub fn quoted_ident(name: &str) -> Ident {
-        Ident::new(format!("\"{name}\""))
+        let mut ident = Ident::new(name);
+        ident.quote_style = Some('"');
+        ident
     }
-
-    // #[macro_export]
-    // macro_rules! quoted_ident {
-    //     ($($arg:tt)*) => {
-    //         let name = format!($($arg)*);
-    //         Ident::new(format!("\"{name}\""));
-    //     };
-    // }
 }
 
 pub struct SQLTableBuilder {

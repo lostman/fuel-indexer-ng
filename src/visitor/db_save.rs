@@ -1,37 +1,30 @@
 use case::CaseExt;
-use fuels::types::Token;
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    fmt::format,
     hash::Hash,
 };
 
-use super::{BaseValue, ParentMetadata, SwayValue, TypedValue, Visitor};
-use crate::extensions::*;
+use super::{ParentMetadata, SwayValue, Visitor};
 
 pub struct SaveStmtBuilder {
-    abi: crate::ABI,
     unique_stmts: HashSet<String>,
     stmts: Vec<String>,
     array_insert_stmts: VecDeque<String>,
     enum_assoc_stmts: VecDeque<String>,
-    ids: HashMap<String, usize>,
 }
 
 impl SaveStmtBuilder {
-    pub fn new(abi: crate::ABI) -> Self {
+    pub fn new() -> Self {
         Self {
-            abi,
             stmts: vec![],
             array_insert_stmts: VecDeque::new(),
             enum_assoc_stmts: VecDeque::new(),
             unique_stmts: HashSet::new(),
-            ids: HashMap::new(),
         }
     }
 
-    pub fn build_stmt(&mut self, binding_name: String) -> String {
+    pub fn build_stmt(&mut self) -> String {
         self.stmts.extend(self.build_array_inserts());
         self.stmts.extend(self.build_enum_assoc_inserts());
         let stmts = self.stmts.join(", ");
