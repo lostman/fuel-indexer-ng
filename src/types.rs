@@ -1,3 +1,7 @@
+use fuel_core_client::client::schema::tx::transparent_receipt::Receipt as RR;
+use fuel_core_client_ext::{FullBlock, OpaqueTransaction};
+use fuel_core_types::fuel_types::canonical::Deserialize;
+
 use fuels::{
     tx::{
         field::{InputContract, MintAmount, MintAssetId, OutputContract, TxPointer},
@@ -53,6 +57,60 @@ impl<T: std::fmt::Debug + Clone, const N: usize> VecExt<T, N> for Vec<T> {
             result.truncate(N);
         }
         result.try_into().unwrap()
+    }
+}
+
+impl From<FullBlock> for sway::FuelBlock {
+    fn from(block: FullBlock) -> Self {
+        let block_id: fuels::tx::Bytes32 = block.id.clone().into();
+        let block_id = block_id.to_bits256();
+        Self {
+            block_id,
+            height: block.header.height.clone().into(),
+            header: block.header.clone().into(),
+            transactions: block
+                .transactions
+                .iter()
+                .map(Into::into)
+                .collect::<Vec<crate::types::sway::Transaction>>()
+                .vec_to_option_array(),
+        }
+    }
+}
+
+impl From<fuel_core_client::client::schema::block::Header> for sway::Header {
+    fn from(value: fuel_core_client::client::schema::block::Header) -> Self {
+        Self {
+            block_id: value.id.0 .0.to_bits256(),
+            da_height: value.da_height.0,
+            transactions_count: value.transactions_count.into(),
+            message_receipt_count: value.message_receipt_count.0,
+            transactions_root: value.transactions_root.to_bits256(),
+            message_receipt_root: value.message_receipt_root.to_bits256(),
+            height: value.height.into(),
+            prev_root: value.prev_root.to_bits256(),
+        }
+    }
+}
+
+impl From<&OpaqueTransaction> for crate::types::sway::Transaction {
+    fn from(tx: &OpaqueTransaction) -> Self {
+        let tx_data: crate::types::fuel::Transaction =
+            crate::types::fuel::Transaction::decode(&mut tx.raw_payload.0 .0.as_slice())
+                .expect("Invalid tx from client");
+
+        let tx_extra = crate::types::TxExtra {
+            id: tx.id.0 .0,
+            receipts: vec![], // receipts: tx
+                              //     .receipts
+                              //     .as_ref()
+                              //     .unwrap_or_default()
+                              //     .iter()
+                              //     .map(Into::into)
+                              //     .collect(),
+        };
+
+        (&tx_data, tx_extra).into()
     }
 }
 
@@ -548,17 +606,8 @@ impl Bytes32Ext for fuel_core_client::client::schema::Bytes32 {
 //     }
 // }
 
-impl From<fuel_core_client::client::schema::block::Header> for sway::Header {
-    fn from(value: fuel_core_client::client::schema::block::Header) -> Self {
-        Self {
-            block_id: value.id.0 .0.to_bits256(),
-            da_height: value.da_height.0,
-            transactions_count: value.transactions_count.into(),
-            message_receipt_count: value.message_receipt_count.0,
-            transactions_root: value.transactions_root.to_bits256(),
-            message_receipt_root: value.message_receipt_root.to_bits256(),
-            height: value.height.into(),
-            prev_root: value.prev_root.to_bits256(),
-        }
+impl From<RR> for crate::types::sway::Receipt {
+    fn from(r: RR) -> Self {
+        unimplemented!("{r:#?}")
     }
 }

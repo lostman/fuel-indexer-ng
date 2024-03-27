@@ -102,14 +102,13 @@ use sqlx::{Pool, Postgres};
 
 async fn run_block_indexer(pool: Pool<Postgres>, start_block: u32) {
     let client = FuelClient::new("beta-5.fuel.network").unwrap();
-    let stream = blocks::block_stream(client, start_block);
+    let stream = blocks::encoded_block_stream(client, start_block);
     futures::pin_mut!(stream);
-    while let Some(b) = stream.next().await {
-        let data = fuels::core::codec::ABIEncoder::encode(&[b.into_token()])
-            .unwrap()
-            .resolve(0);
-
+    while let Some(data) = stream.next().await {
+        let start = std::time::Instant::now();
         run_indexer_script(pool.clone(), "block-indexer", data).await;
+        let duration = start.elapsed();
+        println!("BLOCK_INDEXER: execution time {duration:?}")
     }
 }
 

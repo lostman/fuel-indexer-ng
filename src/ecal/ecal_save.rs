@@ -46,10 +46,15 @@ pub fn save<S, Tx>(vm: &mut Interpreter<S, Tx, super::MyEcal>, rb: RegId) -> Sim
     use crate::visitor::{db_save, SwayValue};
 
     let mut value = SwayValue::new(&vm.ecal_state().abi, type_id as usize, tokens);
+
+    #[cfg(debug_assertions)]
     println!("VALUE WO Meta: {value:?}");
+
     value.flatten_option();
-    let value = SwayValue::add_metadata_3(None, value);
+    let value = value.with_metadata(None);
+
     //value.add_metadata();
+    #[cfg(debug_assertions)]
     println!("VALUE W Meta: {value:?}");
     use crate::visitor::db_save::Value;
     let generate_start = std::time::Instant::now();

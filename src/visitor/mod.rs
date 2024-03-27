@@ -103,35 +103,35 @@ impl SwayValue {
         }
     }
 
-    pub fn add_metadata_3(parent_meta: Option<ParentMetadata>, value: SwayValue) -> SwayValue {
+    pub fn with_metadata(self, parent_meta: Option<ParentMetadata>) -> SwayValue {
         let hash = {
             let mut hasher = std::hash::DefaultHasher::new();
-            value.hash(&mut hasher);
+            self.hash(&mut hasher);
             std::hash::Hasher::finish(&hasher)
         };
-        match value {
+        match self {
             SwayValue::Base(None, value) => SwayValue::Base(parent_meta, value),
             SwayValue::Array(None, type_name, elems) => {
                 assert!(parent_meta.is_some());
                 let elems = elems
-                    .iter()
-                    .map(|value| SwayValue::add_metadata_3(parent_meta.clone(), value.clone()))
+                    .into_iter()
+                    .map(|value| value.with_metadata(parent_meta.clone()))
                     .collect();
                 SwayValue::Array(parent_meta, type_name, elems)
             }
             SwayValue::Vector(None, type_name, elems) => {
                 assert!(parent_meta.is_some());
                 let elems = elems
-                    .iter()
-                    .map(|value| SwayValue::add_metadata_3(parent_meta.clone(), value.clone()))
+                    .into_iter()
+                    .map(|value| value.with_metadata(parent_meta.clone()))
                     .collect();
                 SwayValue::Vector(parent_meta, type_name, elems)
             }
             SwayValue::Tuple(None, elems) => {
                 assert!(parent_meta.is_some());
                 let elems = elems
-                    .iter()
-                    .map(|value| SwayValue::add_metadata_3(parent_meta.clone(), value.clone()))
+                    .into_iter()
+                    .map(|value| value.with_metadata(parent_meta.clone()))
                     .collect();
                 SwayValue::Tuple(parent_meta, elems)
             }
@@ -143,148 +143,15 @@ impl SwayValue {
                         parent_type: type_name.clone(),
                         parent_hash: hash,
                     };
-                    with_meta.push((
-                        field_name.clone(),
-                        SwayValue::add_metadata_3(Some(meta), field_value),
-                    ))
+                    with_meta.push((field_name.clone(), field_value.with_metadata(Some(meta))))
                 }
                 SwayValue::Struct(parent_meta, type_name, with_meta)
             }
             SwayValue::Enum(None, type_name, variant, inner_value) => {
-                let inner_value = SwayValue::add_metadata_3(parent_meta.clone(), *inner_value);
+                let inner_value = inner_value.with_metadata(parent_meta.clone());
                 SwayValue::Enum(parent_meta, type_name, variant, Box::new(inner_value))
             }
             x => panic!("Can only add metadata to a value which dosn't have any. Got: {x:#?}"),
-        }
-    }
-
-    // pub fn add_metadata(&mut self) {
-    //     let hash = {
-    //         let mut hasher = std::hash::DefaultHasher::new();
-    //         self.hash(&mut hasher);
-    //         std::hash::Hasher::finish(&hasher)
-    //     };
-    //     match self {
-    //         SwayValue::Base(meta, value) => {
-    //             println!("add_metadata Base");
-    //             assert!(meta.is_some());
-    //             ()
-    //         }
-    //         SwayValue::Array(meta, type_name, elems) => {
-    //             println!("add_metadata Array");
-    //             assert!(meta.is_some());
-    //             //let mut with_meta = vec![];
-    //             for elem in elems {
-    //                 //let mut value = elem.clone();
-    //                 elem.set_metadata(meta.clone());
-    //                 elem.add_metadata();
-    //                 // with_meta.push(value)
-    //             }
-    //             // SwayValue::Array(meta, type_name, with_meta)
-    //             ()
-    //         }
-    //         x @ SwayValue::Vector(None, _, _) => {
-    //             println!("add_metadata Vector");
-    //             ()
-    //         }
-    //         SwayValue::Struct(_, type_name, fields) => {
-    //             println!("add_metadata Struct {type_name}");
-    //             // let mut with_meta = vec![];
-    //             for (field_name, field_value) in fields {
-    //                 let meta = ParentMetadata {
-    //                     parent_hash: hash,
-    //                     parent_field: field_name.clone(),
-    //                     parent_type: type_name.clone(),
-    //                 };
-    //                 // let mut value = field_value.clone();
-    //                 field_value.set_metadata(Some(meta));
-    //                 field_value.add_metadata();
-    //                 // with_meta.push((field_name, value));
-    //             }
-    //             //SwayValue::Struct(None, type_name, with_meta)
-    //             ()
-    //         }
-    //         SwayValue::Enum(_, enum_type, enum_variant, enum_value) => {
-    //             println!("add_metadata Enum {enum_type}::{enum_variant}");
-    //             let value_meta = ParentMetadata {
-    //                 parent_hash: hash,
-    //                 parent_field: enum_variant.clone(),
-    //                 parent_type: enum_type.clone(),
-    //             };
-    //             //let mut value = enum_value.clone();
-    //             enum_value.set_metadata(Some(value_meta));
-    //             enum_value.add_metadata();
-    //             //SwayValue::Enum(meta, enum_type, enum_variant, enum_value)
-    //             ()
-    //         }
-    //         SwayValue::Tuple(meta, elems) => {
-    //             println!("add_metadata Tuple");
-    //         }
-    //         x => panic!("{x:#?}"),
-    //     }
-    // }
-
-    // pub fn add_metadata_2(&mut self) {
-    //     let mut stack = vec![self];
-
-    //     while let Some(current) = stack.pop() {
-    //         let hash = {
-    //             let mut hasher = std::hash::DefaultHasher::new();
-    //             current.hash(&mut hasher);
-    //             std::hash::Hasher::finish(&hasher)
-    //         };
-
-    //         match current {
-    //             SwayValue::Enum(_, _, _, box_value) => {
-    //                 stack.push(box_value);
-    //             }
-    //             SwayValue::Struct(_, type_name, fields) => {
-    //                 for (field_name, field_value) in fields.iter_mut() {
-    //                     let meta = ParentMetadata {
-    //                         parent_field: field_name.clone(),
-    //                         parent_type: type_name.clone(),
-    //                         parent_hash: hash,
-    //                     };
-    //                     field_value.set_metadata(Some(meta));
-    //                     stack.push(field_value);
-    //                 }
-    //             }
-    //             SwayValue::Array(_, _, values) | SwayValue::Vector(_, _, values) => {
-    //                 for value in values.iter_mut() {
-    //                     stack.push(value);
-    //                 }
-    //             }
-    //             SwayValue::Tuple(_, values) => {
-    //                 for value in values.iter_mut() {
-    //                     stack.push(value);
-    //                 }
-    //             }
-    //             // For other cases, we don't do anything.
-    //             _ => (),
-    //         }
-    //     }
-    // }
-
-    pub fn set_metadata(&mut self, meta: Option<ParentMetadata>) {
-        match self {
-            SwayValue::Base(value_meta, _) => {
-                *value_meta = meta;
-            }
-            SwayValue::Array(value_meta, _, _) => {
-                *value_meta = meta;
-            }
-            SwayValue::Vector(value_meta, _, _) => {
-                *value_meta = meta;
-            }
-            SwayValue::Struct(value_meta, _, _) => {
-                *value_meta = meta;
-            }
-            SwayValue::Enum(value_meta, _, _, _) => {
-                *value_meta = meta;
-            }
-            SwayValue::Tuple(value_meta, _) => {
-                *value_meta = meta;
-            }
         }
     }
 
