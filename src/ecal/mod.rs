@@ -15,12 +15,12 @@ const DECODER_CONFIG: DecoderConfig = DecoderConfig {
 };
 
 #[derive(Debug, Clone)]
-pub struct MyEcal {
+pub struct IndexerEcal {
     pub abi: crate::ABI,
     pub db_pool: Pool<Postgres>,
 }
 
-impl EcalHandler for MyEcal {
+impl EcalHandler for IndexerEcal {
     fn ecal<S, Tx>(
         vm: &mut Interpreter<S, Tx, Self>,
         ra: RegId,

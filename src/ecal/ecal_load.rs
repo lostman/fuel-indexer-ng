@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use crate::extensions::*;
 
-pub fn load<S, Tx>(vm: &mut Interpreter<S, Tx, super::MyEcal>, rb: RegId) -> SimpleResult<()> {
+pub fn load<S, Tx>(vm: &mut Interpreter<S, Tx, super::IndexerEcal>, rb: RegId) -> SimpleResult<()> {
     let type_id = vm.registers()[rb];
     #[cfg(debug_assertions)]
     println!("> ECAL::load(type_id={type_id})");

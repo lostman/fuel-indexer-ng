@@ -4,14 +4,10 @@ use fuel_vm::{
     prelude::{Interpreter, MemoryRange, PanicReason},
 };
 use fuels::core::codec::ABIDecoder;
-use fuels::types::Token;
 
-use std::collections::HashSet;
-
-use crate::extensions::*;
 use crate::visitor::{db_save, SwayValue};
 
-pub fn save<S, Tx>(vm: &mut Interpreter<S, Tx, super::MyEcal>, rb: RegId) -> SimpleResult<()> {
+pub fn save<S, Tx>(vm: &mut Interpreter<S, Tx, super::IndexerEcal>, rb: RegId) -> SimpleResult<()> {
     let start = std::time::Instant::now();
 
     #[cfg(debug_assertions)]
@@ -44,34 +40,33 @@ pub fn save<S, Tx>(vm: &mut Interpreter<S, Tx, super::MyEcal>, rb: RegId) -> Sim
     value.flatten_option();
     let value = value.with_metadata(None);
 
-    //value.add_metadata();
     #[cfg(debug_assertions)]
     println!("VALUE W Meta: {value:?}");
     use crate::visitor::db_save::Value;
+
     let generate_start = std::time::Instant::now();
     let mut visitor = db_save::SaveStmtBuilder::new();
     match value.accept(&mut visitor) {
-        Value::Id(_) => {
-            let new_stmt = visitor.build_stmt();
-            #[cfg(debug_assertions)]
-            println!(">> NEW SAVE STMT: {new_stmt}");
-            let generate_duration = generate_start.elapsed();
-            let exec_start = std::time::Instant::now();
-            let rows_affected = futures::executor::block_on(
-                sqlx::query(&new_stmt).execute(&vm.ecal_state().db_pool),
-            )
+        Value::Id(_) => (),
+        _ => return Err(PanicOrBug::Panic(PanicReason::EcalError)),
+    };
+    let new_stmt = visitor.build_stmt();
+    #[cfg(debug_assertions)]
+    println!(">> NEW SAVE STMT: {new_stmt}");
+    let generate_duration: std::time::Duration = generate_start.elapsed();
+
+    let exec_start = std::time::Instant::now();
+    let rows_affected =
+        futures::executor::block_on(sqlx::query(&new_stmt).execute(&vm.ecal_state().db_pool))
             .unwrap()
             .rows_affected();
-            let exec_duration = exec_start.elapsed();
 
-            let duration = start.elapsed();
+    let exec_duration = exec_start.elapsed();
+    let duration = start.elapsed();
 
-            println!("ECAL::save: {duration:?}, stmt gen: {generate_duration:?}, stmt exec: {exec_duration:?}, rows affected {rows_affected}");
+    println!("ECAL::save: {duration:?}, stmt gen: {generate_duration:?}, stmt exec: {exec_duration:?}, rows affected {rows_affected}");
 
-            Ok(())
-        }
-        _ => Err(PanicOrBug::Panic(PanicReason::EcalError)),
-    }
+    Ok(())
 }
 
 // The structure of the generated statement:

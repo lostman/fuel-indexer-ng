@@ -21,7 +21,7 @@ mod types;
 mod visitor;
 
 use crate::abi::{print_abi, ABI};
-use crate::ecal::MyEcal;
+use crate::ecal::IndexerEcal;
 
 fn run_script(
     pool: Pool<Postgres>,
@@ -29,8 +29,8 @@ fn run_script(
     script_path: &str,
     script_data: Vec<u8>,
 ) -> Vec<Receipt> {
-    let ecal = MyEcal { abi, db_pool: pool };
-    let vm: Interpreter<MemoryStorage, Script, MyEcal> =
+    let ecal = IndexerEcal { abi, db_pool: pool };
+    let vm: Interpreter<MemoryStorage, Script, IndexerEcal> =
         Interpreter::with_memory_storage_and_ecal(ecal);
 
     let script: Vec<u8> = {

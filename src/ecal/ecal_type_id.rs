@@ -5,7 +5,7 @@ use fuel_vm::{
 };
 
 pub fn type_id<S, Tx>(
-    vm: &mut Interpreter<S, Tx, super::MyEcal>,
+    vm: &mut Interpreter<S, Tx, super::IndexerEcal>,
     rb: RegId,
 ) -> SimpleResult<()> {
     let type_name: String = {

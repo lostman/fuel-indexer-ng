@@ -22,7 +22,10 @@ use crate::visitor::{pretty_print::PrettyPrintVisitor, SwayValue};
 //      It decodes the data using the ABI decoder and the retrieved parameter type.
 // 3) Pretty print:
 //      It converts the value to a String and prints it.
-pub fn println<S, Tx>(vm: &mut Interpreter<S, Tx, super::MyEcal>, rb: RegId) -> SimpleResult<()> {
+pub fn println<S, Tx>(
+    vm: &mut Interpreter<S, Tx, super::IndexerEcal>,
+    rb: RegId,
+) -> SimpleResult<()> {
     let start = std::time::Instant::now();
 
     // Read type ID, address, and size from memory
