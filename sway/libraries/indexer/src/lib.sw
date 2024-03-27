@@ -6,7 +6,6 @@ use std::string::String;
 
 use ecal_lib::{Filter, TypeName};
 
-
 pub struct Header {
     block_id: b256,
     da_height: u64,
@@ -29,7 +28,6 @@ pub struct FuelBlock {
     // transaction: Transaction,
 }
 
-
 pub enum Transaction {
     Script: Script,
     Create: Create,
@@ -41,9 +39,9 @@ pub struct Script {
     script_bytes: [Option<u8>; 128],
     script_data: [Option<u8>; 128],
     policies: Policies,
-    inputs: [Option<Input>; 7],
-    outputs: [Option<Output>; 7],
-    witnesses: [Option<Witness>; 7],
+    script_inputs: [Option<Input>; 7],
+    script_outputs: [Option<Output>; 7],
+    script_witnesses: [Option<Witness>; 7],
     receipts_root: b256,
     receipts: [Option<receipt::Receipt>; 7],
 }
@@ -134,10 +132,10 @@ pub struct Create {
     bytecode_length: u64,
     bytecode_witness_index: u8,
     policies: Policies,
-    storage_slots: [Option<StorageSlot>; 7],
-    inputs: [Option<Input>; 7],
-    outputs: [Option<Output>; 7],
-    witnesses: [Option<Witness>; 7],
+    create_storage_slots: [Option<StorageSlot>; 7],
+    create_inputs: [Option<Input>; 7],
+    create_outputs: [Option<Output>; 7],
+    create_witnesses: [Option<Witness>; 7],
     // TODO: u256
     salt: b256,
 }

@@ -1,4 +1,5 @@
 use anyhow::Context;
+use fuel_core_client::client::FuelClient;
 use fuels::core::traits::Tokenizable;
 use std::{fs::File, io::Read};
 
@@ -90,17 +91,20 @@ async fn run_indexer_script(pool: Pool<Postgres>, script_name: &str, data: Vec<u
         println!("{result:#?}");
     }
 
-    // crate::abi::set_ecal_abi(abi);
     let script_path = format!("sway/scripts/{script_name}/out/debug/{script_name}.bin");
 
     let _receipts = run_script(pool, abi, &script_path, data);
     // println!("{receipts:#?}");
 }
 
+use futures::StreamExt;
 use sqlx::{Pool, Postgres};
 
 async fn run_block_indexer(pool: Pool<Postgres>, start_block: u32) {
-    for b in blocks::BlocksIter::new(start_block).unwrap() {
+    let client = FuelClient::new("beta-5.fuel.network").unwrap();
+    let stream = blocks::block_stream(client, start_block);
+    futures::pin_mut!(stream);
+    while let Some(b) = stream.next().await {
         let data = fuels::core::codec::ABIEncoder::encode(&[b.into_token()])
             .unwrap()
             .resolve(0);
@@ -111,15 +115,13 @@ async fn run_block_indexer(pool: Pool<Postgres>, start_block: u32) {
 
 #[tokio::main]
 async fn main() {
-    // let conn_url =
-    //     std::env::var("DATABASE_URL").expect("Env var DATABASE_URL is required for this example.");
     let conn_url = "postgresql://postgres:postgres@localhost";
     let pool: Pool<Postgres> = sqlx::PgPool::connect(&conn_url).await.unwrap();
 
     let start_block: (i32,) = sqlx::query_as("select MAX(height) from \"FuelBlock\"")
         .fetch_one(&pool)
         .await
-        .unwrap_or_default();
+        .unwrap_or((7_900_000i32,));
     let start_block = start_block.0 as u32;
 
     run_block_indexer(pool.clone(), start_block).await;

@@ -1,305 +1,440 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
 datasource db {
   provider = "postgresql"
   url      = "postgresql://postgres:postgres@localhost"
 }
 
-generator client {
-  provider = "prisma-client-js"
-}
-
 model Address {
-  id    Int    @id
-  value String
+  id    Int     @id @default(autoincrement())
+  value String?
 }
 
 model AssetId {
-  id    Int    @id
-  value String
+  id    Int     @id @default(autoincrement())
+  value String?
+  Mint  Mint[]
 }
 
 model Burn {
-  id            Int        @id
-  sub_id        String
-  contract_id   ContractId @relation(fields: [contract_idId], references: [id])
-  contract_idId Int
-  val           Int
-  pc            Int
-  is            Int
+  id            Int      @id @default(autoincrement())
+  sub_id        String?
+  contract_idId Int?
+  val           Decimal? @db.Decimal(20, 0)
+  pc            Decimal? @db.Decimal(20, 0)
+  is            Decimal? @db.Decimal(20, 0)
+}
+
+model Call {
+  id         Int      @id @default(autoincrement())
+  idId       Int?
+  toId       Int?
+  amount     Decimal? @db.Decimal(20, 0)
+  asset_idId Int?
+  gas        Decimal? @db.Decimal(20, 0)
+  param1     Decimal? @db.Decimal(20, 0)
+  param2     Decimal? @db.Decimal(20, 0)
+  pc         Decimal? @db.Decimal(20, 0)
+  is         Decimal? @db.Decimal(20, 0)
 }
 
 model Coin {
-  id                 Int       @id
-  utxo_id            UtxoId    @relation(fields: [utxo_idId], references: [id])
-  utxo_idId          Int
-  owner              Address   @relation(fields: [ownerId], references: [id])
-  ownerId            Int
-  amount             Int
-  asset_id           AssetId   @relation(fields: [asset_idId], references: [id])
-  asset_idId         Int
-  tx_pointer         TxPointer @relation(fields: [tx_pointerId], references: [id])
-  tx_pointerId       Int
-  witness_index      Int
-  maturity           Int
-  predicate_gas_used Int
+  id                 Int              @id @default(autoincrement())
+  utxo_idId          Int?
+  ownerId            Int?
+  amount             Decimal?         @db.Decimal(20, 0)
+  asset_idId         Int?
+  tx_pointerId       Int?
+  witness_index      Int?
+  maturity           Int?
+  predicate_gas_used Decimal?         @db.Decimal(20, 0)
+  Predicate          Predicate[]
+  Predicate_data     Predicate_data[]
 }
 
 model ContractId {
-  id    Int    @id
-  value String
+  id    Int     @id @default(autoincrement())
+  value String?
 }
 
 model Create {
-  id                     Int      @id
-  bytecode_length        Int
-  bytecode_witness_index Int
-  policies               Policies @relation(fields: [policiesId], references: [id])
-  policiesId             Int
-  salt                   String
+  id                     Int             @id @default(autoincrement())
+  bytecode_length        Decimal?        @db.Decimal(20, 0)
+  bytecode_witness_index Int?
+  policiesId             Int?
+  salt                   String?
+  Storage_slots          Storage_slots[]
+  Transaction            Transaction[]
+}
+
+model Data {
+  id        Int      @id @default(autoincrement())
+  MessageId Int?
+  u8Id      Int?
+  Message   Message? @relation(fields: [MessageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 model FuelBlock {
-  id       Int    @id
-  block_id String
-  height   Int
-  header   Header @relation(fields: [headerId], references: [id])
-  headerId Int
+  id           Int            @id @default(autoincrement())
+  block_id     String?
+  height       Int?
+  headerId     Int?
+  header       Header?        @relation(fields: [headerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  Transactions Transactions[]
 }
 
 model Header {
-  id                    Int    @id
-  block_id              String
-  da_height             Int
-  transactions_count    Int
-  message_receipt_count Int
-  transactions_root     String
-  message_receipt_root  String
-  height                Int
-  prev_root             String
+  id                    Int         @id @default(autoincrement())
+  block_id              String?
+  da_height             Decimal?    @db.Decimal(20, 0)
+  transactions_count    Decimal?    @db.Decimal(20, 0)
+  message_receipt_count Decimal?    @db.Decimal(20, 0)
+  transactions_root     String?
+  message_receipt_root  String?
+  height                Int?
+  prev_root             String?
+  FuelBlock             FuelBlock[]
+}
+
+model Input {
+  id                     Int  @id @default(autoincrement())
+  CoinSignedId           Int?
+  CoinPredicateId        Int?
+  ContractId             Int?
+  MessageCoinSignedId    Int?
+  MessageCoinPredicateId Int?
+  MessageDataSignedId    Int?
+  MessageDataPredicateId Int?
 }
 
 model InputContract {
-  id            Int        @id
-  utxo_id       UtxoId     @relation(fields: [utxo_idId], references: [id])
-  utxo_idId     Int
-  balance_root  String
-  state_root    String
-  tx_pointer    TxPointer  @relation(fields: [tx_pointerId], references: [id])
-  tx_pointerId  Int
-  contract_id   ContractId @relation(fields: [contract_idId], references: [id])
-  contract_idId Int
+  id            Int     @id @default(autoincrement())
+  utxo_idId     Int?
+  balance_root  String?
+  state_root    String?
+  tx_pointerId  Int?
+  contract_idId Int?
+  Mint          Mint[]
+}
+
+model Inputs {
+  id       Int     @id @default(autoincrement())
+  ScriptId Int?
+  InputId  Int?
+  Script   Script? @relation(fields: [ScriptId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 model Log {
-  id   Int        @id
-  id   ContractId @relation(fields: [idId], references: [id])
-  idId Int
-  ra   Int
-  rb   Int
-  rc   Int
-  rd   Int
-  pc   Int
-  is   Int
+  id   Int      @id @default(autoincrement())
+  idId Int?
+  ra   Decimal? @db.Decimal(20, 0)
+  rb   Decimal? @db.Decimal(20, 0)
+  rc   Decimal? @db.Decimal(20, 0)
+  rd   Decimal? @db.Decimal(20, 0)
+  pc   Decimal? @db.Decimal(20, 0)
+  is   Decimal? @db.Decimal(20, 0)
 }
 
 model LogData {
-  id     Int        @id
-  id     ContractId @relation(fields: [idId], references: [id])
-  idId   Int
-  ra     Int
-  rb     Int
-  ptr    Int
-  len    Int
-  digest String
-  pc     Int
-  is     Int
+  id     Int      @id @default(autoincrement())
+  idId   Int?
+  ra     Decimal? @db.Decimal(20, 0)
+  rb     Decimal? @db.Decimal(20, 0)
+  ptr    Decimal? @db.Decimal(20, 0)
+  len    Decimal? @db.Decimal(20, 0)
+  digest String?
+  pc     Decimal? @db.Decimal(20, 0)
+  is     Decimal? @db.Decimal(20, 0)
 }
 
 model Message {
-  id                 Int     @id
-  sender             Address @relation(fields: [senderId], references: [id])
-  senderId           Int
-  recipient          Address @relation(fields: [recipientId], references: [id])
-  recipientId        Int
-  amount             Int
-  nonce              String
-  witness_index      Int
-  predicate_gas_used Int
+  id                 Int      @id @default(autoincrement())
+  senderId           Int?
+  recipientId        Int?
+  amount             Decimal? @db.Decimal(20, 0)
+  nonce              String?
+  witness_index      Int?
+  predicate_gas_used Decimal? @db.Decimal(20, 0)
+  Data               Data[]
 }
 
 model MessageOut {
-  id          Int     @id
-  sender      Address @relation(fields: [senderId], references: [id])
-  senderId    Int
-  recipient   Address @relation(fields: [recipientId], references: [id])
-  recipientId Int
-  amount      Int
-  len         Int
-  digest      String
+  id          Int      @id @default(autoincrement())
+  senderId    Int?
+  recipientId Int?
+  amount      Decimal? @db.Decimal(20, 0)
+  len         Decimal? @db.Decimal(20, 0)
+  digest      String?
 }
 
 model Mint {
-  id                Int            @id
-  tx_pointer        TxPointer      @relation(fields: [tx_pointerId], references: [id])
-  tx_pointerId      Int
-  input_contract    InputContract  @relation(fields: [input_contractId], references: [id])
-  input_contractId  Int
-  output_contract   OutputContract @relation(fields: [output_contractId], references: [id])
-  output_contractId Int
+  id                Int             @id @default(autoincrement())
+  tx_pointerId      Int?
+  tx_pointer        TxPointer?      @relation(fields: [tx_pointerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  input_contractId  Int?
+  input_contract    InputContract?  @relation(fields: [input_contractId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  output_contractId Int?
+  output_contract   OutputContract? @relation(fields: [output_contractId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   mint_amount       Int
-  mint_asset_id     AssetId        @relation(fields: [mint_asset_idId], references: [id])
-  mint_asset_idId   Int
+  mint_asset_idId   Int?
+  mint_asset        AssetId?        @relation(fields: [mint_asset_idId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  Transaction       Transaction[]
 }
 
 model MintReceipt {
-  id            Int        @id
-  sub_id        String
-  contract_id   ContractId @relation(fields: [contract_idId], references: [id])
-  contract_idId Int
-  val           Int
-  pc            Int
-  is            Int
+  id            Int      @id @default(autoincrement())
+  sub_id        String?
+  contract_idId Int?
+  val           Decimal? @db.Decimal(20, 0)
+  pc            Decimal? @db.Decimal(20, 0)
+  is            Decimal? @db.Decimal(20, 0)
+}
+
+model Output {
+  id                Int  @id @default(autoincrement())
+  CoinId            Int?
+  ContractId        Int?
+  ChangeId          Int?
+  VariableId        Int?
+  ContractCreatedId Int?
 }
 
 model OutputChange {
-  id         Int     @id
-  to         Address @relation(fields: [toId], references: [id])
-  toId       Int
-  amount     Int
-  asset_id   AssetId @relation(fields: [asset_idId], references: [id])
-  asset_idId Int
+  id         Int      @id @default(autoincrement())
+  toId       Int?
+  amount     Decimal? @db.Decimal(20, 0)
+  asset_idId Int?
 }
 
 model OutputCoin {
-  id         Int     @id
-  to         Address @relation(fields: [toId], references: [id])
-  toId       Int
-  amount     Int
-  asset_id   AssetId @relation(fields: [asset_idId], references: [id])
-  asset_idId Int
+  id         Int      @id @default(autoincrement())
+  toId       Int?
+  amount     Decimal? @db.Decimal(20, 0)
+  asset_idId Int?
 }
 
 model OutputContract {
-  id           Int    @id
-  input_index  Int
-  balance_root String
-  state_root   String
+  id           Int     @id @default(autoincrement())
+  input_index  Int?
+  balance_root String?
+  state_root   String?
+  Mint         Mint[]
 }
 
 model OutputContractCreated {
-  id            Int        @id
-  contract_id   ContractId @relation(fields: [contract_idId], references: [id])
-  contract_idId Int
-  state_root    String
+  id            Int     @id @default(autoincrement())
+  contract_idId Int?
+  state_root    String?
 }
 
 model OutputVariable {
-  id         Int     @id
-  to         Address @relation(fields: [toId], references: [id])
-  toId       Int
-  amount     Int
-  asset_id   AssetId @relation(fields: [asset_idId], references: [id])
-  asset_idId Int
+  id         Int      @id @default(autoincrement())
+  toId       Int?
+  amount     Decimal? @db.Decimal(20, 0)
+  asset_idId Int?
+}
+
+model Outputs {
+  id       Int     @id @default(autoincrement())
+  ScriptId Int?
+  OutputId Int?
+  Script   Script? @relation(fields: [ScriptId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 model Panic {
-  id          Int         @id
-  id          ContractId  @relation(fields: [idId], references: [id])
-  idId        Int
-  pc          Int
-  is          Int
-  contract_id ContractId?
+  id            Int      @id @default(autoincrement())
+  idId          Int?
+  pc            Decimal? @db.Decimal(20, 0)
+  is            Decimal? @db.Decimal(20, 0)
+  contract_idId Int?
 }
 
 model Policies {
-  id Int @id
+  id Int @id @default(autoincrement())
+}
+
+model Predicate {
+  id     Int   @id @default(autoincrement())
+  CoinId Int?
+  u8Id   Int?
+  Coin   Coin? @relation(fields: [CoinId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model Predicate_data {
+  id     Int   @id @default(autoincrement())
+  CoinId Int?
+  u8Id   Int?
+  Coin   Coin? @relation(fields: [CoinId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model Receipt {
+  id             Int  @id @default(autoincrement())
+  CallId         Int?
+  ReturnId       Int?
+  ReturnDataId   Int?
+  PanicId        Int?
+  RevertId       Int?
+  LogId          Int?
+  LogDataId      Int?
+  TransferId     Int?
+  TransferOutId  Int?
+  ScriptResultId Int?
+  MessageOutId   Int?
+  MintId         Int?
+  BurnId         Int?
+}
+
+model Receipts {
+  id        Int     @id @default(autoincrement())
+  ScriptId  Int?
+  ReceiptId Int?
+  Script    Script? @relation(fields: [ScriptId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 model Return {
-  id   Int        @id
-  id   ContractId @relation(fields: [idId], references: [id])
-  idId Int
-  val  Int
-  pc   Int
-  is   Int
+  id   Int      @id @default(autoincrement())
+  idId Int?
+  val  Decimal? @db.Decimal(20, 0)
+  pc   Decimal? @db.Decimal(20, 0)
+  is   Decimal? @db.Decimal(20, 0)
 }
 
 model ReturnData {
-  id     Int        @id
-  id     ContractId @relation(fields: [idId], references: [id])
-  idId   Int
-  ptr    Int
-  len    Int
-  digest String
-  pc     Int
-  is     Int
+  id     Int      @id @default(autoincrement())
+  idId   Int?
+  ptr    Decimal? @db.Decimal(20, 0)
+  len    Decimal? @db.Decimal(20, 0)
+  digest String?
+  pc     Decimal? @db.Decimal(20, 0)
+  is     Decimal? @db.Decimal(20, 0)
 }
 
 model Revert {
-  id   Int        @id
-  id   ContractId @relation(fields: [idId], references: [id])
-  idId Int
-  ra   Int
-  pc   Int
-  is   Int
+  id   Int      @id @default(autoincrement())
+  idId Int?
+  ra   Decimal? @db.Decimal(20, 0)
+  pc   Decimal? @db.Decimal(20, 0)
+  is   Decimal? @db.Decimal(20, 0)
 }
 
 model Script {
-  id               Int      @id
-  script_gas_limit Int
-  policies         Policies @relation(fields: [policiesId], references: [id])
-  policiesId       Int
-  receipts_root    String
+  id               Int            @id @default(autoincrement())
+  script_gas_limit Int?       
+  policiesId       Int?
+  receipts_root    String?
+  Inputs           Inputs[]
+  Outputs          Outputs[]
+  Receipts         Receipts[]
+  Script_bytes     Script_bytes[]
+  Script_data      Script_data[]
+  Witnesses        Witnesses[]
+  Transaction      Transaction[]
 }
 
 model ScriptResult {
-  id       Int @id
-  gas_used Int
+  id       Int      @id @default(autoincrement())
+  gas_used Decimal? @db.Decimal(20, 0)
+}
+
+model Script_bytes {
+  id       Int     @id @default(autoincrement())
+  ScriptId Int?
+  u8Id     Int?
+  Script   Script? @relation(fields: [ScriptId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model Script_data {
+  id       Int     @id @default(autoincrement())
+  ScriptId Int?
+  u8Id     Int?
+  Script   Script? @relation(fields: [ScriptId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 model StorageSlot {
-  id    Int    @id
-  key   String
-  value String
+  id    Int     @id @default(autoincrement())
+  key   String?
+  value String?
+}
+
+model Storage_slots {
+  id            Int     @id @default(autoincrement())
+  CreateId      Int?
+  StorageSlotId Int?
+  Create        Create? @relation(fields: [CreateId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model Transaction {
+  id           Int            @id @default(autoincrement())
+  ScriptId     Int?
+  Script       Script?        @relation(fields: [ScriptId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  CreateId     Int?
+  Create       Create?        @relation(fields: [CreateId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  MintId       Int?
+  Mint         Mint?          @relation(fields: [MintId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  Transactions Transactions[]
+}
+
+model Transactions {
+  id            Int          @id @default(autoincrement())
+  FuelBlockId   Int?
+  FuelBlock     FuelBlock?   @relation(fields: [FuelBlockId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  TransactionId Int?
+  Transaction   Transaction? @relation(fields: [TransactionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 model Transfer {
-  id         Int        @id
-  id         ContractId @relation(fields: [idId], references: [id])
-  idId       Int
-  to         ContractId @relation(fields: [toId], references: [id])
-  toId       Int
-  amount     Int
-  asset_id   AssetId    @relation(fields: [asset_idId], references: [id])
-  asset_idId Int
-  pc         Int
-  is         Int
+  id         Int      @id @default(autoincrement())
+  idId       Int?
+  toId       Int?
+  amount     Decimal? @db.Decimal(20, 0)
+  asset_idId Int?
+  pc         Decimal? @db.Decimal(20, 0)
+  is         Decimal? @db.Decimal(20, 0)
 }
 
 model TransferOut {
-  id         Int        @id
-  id         ContractId @relation(fields: [idId], references: [id])
-  idId       Int
-  to         Address    @relation(fields: [toId], references: [id])
-  toId       Int
-  amount     Int
-  asset_id   AssetId    @relation(fields: [asset_idId], references: [id])
-  asset_idId Int
-  pc         Int
-  is         Int
+  id         Int      @id @default(autoincrement())
+  idId       Int?
+  toId       Int?
+  amount     Decimal? @db.Decimal(20, 0)
+  asset_idId Int?
+  pc         Decimal? @db.Decimal(20, 0)
+  is         Decimal? @db.Decimal(20, 0)
 }
 
 model TxPointer {
-  id           Int @id
-  block_height Int
-  tx_index     Int
+  id           Int    @id @default(autoincrement())
+  block_height Int?
+  tx_index     Int?
+  Mint         Mint[]
 }
 
 model UtxoId {
-  id           Int    @id
-  tx_id        String
-  output_index Int
+  id           Int     @id @default(autoincrement())
+  tx_id        String?
+  output_index Int?
 }
 
 model Witness {
-  id Int @id
+  id Int @id @default(autoincrement())
+}
+
+model Witnesses {
+  id        Int     @id @default(autoincrement())
+  ScriptId  Int?
+  WitnessId Int?
+  Script    Script? @relation(fields: [ScriptId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model sqlx_migrations {
+  version        Int      @id
+  description    String
+  installed_on   DateTime @default(now()) @db.Timestamptz(6)
+  success        Boolean
+  checksum       Bytes
+  execution_time Int
+
+  @@map("_sqlx_migrations")
 }

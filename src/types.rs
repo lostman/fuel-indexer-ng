@@ -12,14 +12,15 @@ use fuels::tx::field::{
 };
 
 // Rust types to map from
-mod fuel {
+pub mod fuel {
     pub use fuel_core_types::fuel_tx::{
         input::coin::CoinFull,
         input::contract::Contract as InputContract,
         input::message::FullMessage,
         output::contract::Contract as OutputContract,
         policies::{Policies, PolicyType},
-        Create, Input, Mint, Output, Receipt, Script, ScriptExecutionResult, StorageSlot, Witness,
+        Create, Input, Mint, Output, Receipt, Script, ScriptExecutionResult, StorageSlot,
+        Transaction, Witness,
     };
 }
 
@@ -58,7 +59,7 @@ impl<T: std::fmt::Debug + Clone, const N: usize> VecExt<T, N> for Vec<T> {
 /// Extra info used for constructing blocks
 pub struct TxExtra {
     pub id: TxId,
-    pub receipts: Vec<Receipt>,
+    pub receipts: Vec<sway::Receipt>,
 }
 
 impl From<(&fuels::tx::FuelTransaction, TxExtra)> for crate::types::sway::Transaction {
@@ -72,19 +73,19 @@ impl From<(&fuels::tx::FuelTransaction, TxExtra)> for crate::types::sway::Transa
                 script_bytes: script.script().to_vec().vec_to_option_array(),
                 script_data: script.script_data().to_vec().vec_to_option_array(),
                 policies: script.policies().into(),
-                inputs: script
+                script_inputs: script
                     .inputs()
                     .iter()
                     .map(Into::into)
                     .collect::<Vec<_>>()
                     .vec_to_option_array(),
-                outputs: script
+                script_outputs: script
                     .outputs()
                     .iter()
                     .map(Into::into)
                     .collect::<Vec<_>>()
                     .vec_to_option_array(),
-                witnesses: script
+                script_witnesses: script
                     .witnesses()
                     .iter()
                     .map(Into::into)
@@ -98,12 +99,7 @@ impl From<(&fuels::tx::FuelTransaction, TxExtra)> for crate::types::sway::Transa
                         .try_into()
                         .unwrap(),
                 )),
-                receipts: tx_data
-                    .receipts
-                    .iter()
-                    .map(Into::into)
-                    .collect::<Vec<_>>()
-                    .vec_to_option_array(),
+                receipts: tx_data.receipts.vec_to_option_array(),
             }),
         }
     }
@@ -235,25 +231,25 @@ impl From<&fuel::Create> for sway::Create {
             bytecode_length: *value.bytecode_length(),
             bytecode_witness_index: (*value.bytecode_witness_index()).into(),
             policies: value.policies().into(),
-            storage_slots: value
+            create_storage_slots: value
                 .storage_slots()
                 .iter()
                 .map(Into::into)
                 .collect::<Vec<_>>()
                 .vec_to_option_array(),
-            inputs: value
+            create_inputs: value
                 .inputs()
                 .iter()
                 .map(Into::into)
                 .collect::<Vec<_>>()
                 .vec_to_option_array(),
-            outputs: value
+            create_outputs: value
                 .outputs()
                 .iter()
                 .map(Into::into)
                 .collect::<Vec<_>>()
                 .vec_to_option_array(),
-            witnesses: value
+            create_witnesses: value
                 .witnesses()
                 .iter()
                 .map(Into::into)
@@ -523,13 +519,19 @@ impl From<&fuel::Receipt> for sway::Receipt {
     }
 }
 
-trait Bytes32Ext {
+pub trait Bytes32Ext {
     fn to_bits256(&self) -> Bits256;
 }
 
 impl Bytes32Ext for Bytes32 {
     fn to_bits256(&self) -> Bits256 {
         Bits256::from(AssetId::new(self.as_slice().try_into().unwrap()))
+    }
+}
+
+impl Bytes32Ext for fuel_core_client::client::schema::Bytes32 {
+    fn to_bits256(&self) -> Bits256 {
+        Bits256::from(AssetId::new(self.0 .0.as_slice().try_into().unwrap()))
     }
 }
 
@@ -545,3 +547,18 @@ impl Bytes32Ext for Bytes32 {
 //         }
 //     }
 // }
+
+impl From<fuel_core_client::client::schema::block::Header> for sway::Header {
+    fn from(value: fuel_core_client::client::schema::block::Header) -> Self {
+        Self {
+            block_id: value.id.0 .0.to_bits256(),
+            da_height: value.da_height.0,
+            transactions_count: value.transactions_count.into(),
+            message_receipt_count: value.message_receipt_count.0,
+            transactions_root: value.transactions_root.to_bits256(),
+            message_receipt_root: value.message_receipt_root.to_bits256(),
+            height: value.height.into(),
+            prev_root: value.prev_root.to_bits256(),
+        }
+    }
+}

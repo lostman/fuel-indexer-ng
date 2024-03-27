@@ -1,6 +1,8 @@
 use fuels::types::U256;
 
-use super::{SwayValue, Visitor};
+use super::{ParentMetadata, SwayValue, Visitor};
+
+use std::{cell::RefCell, sync::Arc};
 
 pub struct PrettyPrintVisitor {
     indent: usize,
@@ -51,7 +53,12 @@ impl Visitor for PrettyPrintVisitor {
         hex::encode(value)
     }
 
-    fn visit_struct(&mut self, struct_name: &str, fields: &[(String, SwayValue)]) -> Self::Output {
+    fn visit_struct(
+        &mut self,
+        parent_meta: Option<ParentMetadata>,
+        struct_name: &str,
+        fields: &[(String, SwayValue)],
+    ) -> Self::Output {
         self.indent += 4;
 
         // let comps = decl.components.unwrap();
@@ -70,8 +77,14 @@ impl Visitor for PrettyPrintVisitor {
             + "}"
     }
 
-    fn visit_enum(&mut self, variant: &str, value: &Box<SwayValue>) -> Self::Output {
-        variant.to_string() + "(" + value.accept(self).as_str() + ")"
+    fn visit_enum(
+        &mut self,
+        parent_meta: Option<ParentMetadata>,
+        type_name: &str,
+        variant: &str,
+        value: &Box<SwayValue>,
+    ) -> Self::Output {
+        type_name.to_string() + "::" + variant + "(" + value.accept(self).as_str() + ")"
     }
 
     fn visit_tuple(&mut self, elems: &[SwayValue]) -> Self::Output {
@@ -79,12 +92,17 @@ impl Visitor for PrettyPrintVisitor {
         format!("({})", elem_strings.join(", "))
     }
 
-    fn visit_array(&mut self, elems: &[SwayValue]) -> Self::Output {
+    fn visit_array(
+        &mut self,
+        _: Option<ParentMetadata>,
+        _: &str,
+        elems: &[SwayValue],
+    ) -> Self::Output {
         let elem_strings: Vec<String> = elems.iter().map(|elem| elem.accept(self)).collect();
         format!("[{}]", elem_strings.join(", "))
     }
 
-    fn visit_vector(&mut self, elems: &[SwayValue]) -> Self::Output {
+    fn visit_vector(&mut self, _: &str, elems: &[SwayValue]) -> Self::Output {
         let elem_strings: Vec<String> = elems.iter().map(|elem| elem.accept(self)).collect();
         format!("[{}]", elem_strings.join(", "))
     }
@@ -99,47 +117,84 @@ mod test {
 
     #[test]
     fn test() {
-        let value = SwayValue::Struct(
+        fn some(value: SwayValue) -> SwayValue {
+            SwayValue::Enum(
+                None,
+                "Option".to_string(),
+                "Some".to_string(),
+                Box::new(value),
+            )
+        }
+
+        let mut value = SwayValue::Struct(
+            None,
             "S".to_string(),
             vec![
-                ("u8_field".to_string(), SwayValue::Base(BaseValue::U8(32))),
+                (
+                    "u8_field".to_string(),
+                    some(SwayValue::Base(None, BaseValue::U8(32))),
+                ),
                 (
                     "arr_field".to_string(),
-                    SwayValue::Array(vec![
-                        SwayValue::Base(BaseValue::U8(1)),
-                        SwayValue::Base(BaseValue::U8(2)),
-                        SwayValue::Base(BaseValue::U8(3)),
-                    ]),
+                    SwayValue::Array(
+                        None,
+                        "u8".to_string(),
+                        vec![
+                            SwayValue::Base(None, BaseValue::U8(1)),
+                            SwayValue::Base(None, BaseValue::U8(2)),
+                            SwayValue::Base(None, BaseValue::U8(3)),
+                        ],
+                    ),
                 ),
                 (
                     "tuple_field".to_string(),
-                    SwayValue::Tuple(vec![
-                        SwayValue::Base(BaseValue::U8(5)),
-                        SwayValue::Base(BaseValue::U16(6)),
-                        SwayValue::Base(BaseValue::U32(7)),
-                        SwayValue::Base(BaseValue::Bool(true)),
-                        SwayValue::Base(BaseValue::Unit),
-                    ]),
+                    SwayValue::Tuple(
+                        None,
+                        vec![
+                            SwayValue::Base(None, BaseValue::U8(5)),
+                            SwayValue::Base(None, BaseValue::U16(6)),
+                            SwayValue::Base(None, BaseValue::U32(7)),
+                            SwayValue::Base(None, BaseValue::Bool(true)),
+                            SwayValue::Base(None, BaseValue::Unit),
+                        ],
+                    ),
                 ),
                 (
                     "struct_field".to_string(),
-                    SwayValue::Struct("T".to_string(), vec![]),
+                    SwayValue::Struct(None, "T".to_string(), vec![]),
                 ),
                 (
                     "arr_struct_field".to_string(),
-                    SwayValue::Array(vec![
-                        SwayValue::Struct("T".to_string(), vec![]),
-                        SwayValue::Struct(
-                            "K".to_string(),
-                            vec![("k".to_string(), SwayValue::Base(BaseValue::U8(0u8)))],
-                        ),
-                    ]),
+                    SwayValue::Array(
+                        None,
+                        "K".to_string(),
+                        vec![
+                            SwayValue::Struct(
+                                None,
+                                "K".to_string(),
+                                vec![(
+                                    "k".to_string(),
+                                    some(SwayValue::Base(None, BaseValue::U8(32u8))),
+                                )],
+                            ),
+                            SwayValue::Struct(
+                                None,
+                                "K".to_string(),
+                                vec![(
+                                    "k".to_string(),
+                                    some(SwayValue::Base(None, BaseValue::U8(0u8))),
+                                )],
+                            ),
+                        ],
+                    ),
                 ),
                 (
                     "enum_field".to_string(),
                     SwayValue::Enum(
-                        "E::A".to_string(),
-                        Box::new(SwayValue::Base(BaseValue::Unit)),
+                        None,
+                        "E".to_string(),
+                        "A".to_string(),
+                        Box::new(SwayValue::Base(None, BaseValue::Unit)),
                     ),
                 ),
             ],
@@ -148,12 +203,31 @@ mod test {
         let mut visitor = PrettyPrintVisitor::new();
         let result = value.accept(&mut visitor);
         let expected = "S {
+    u8_field = Option::Some(32),
+    arr_field = [1, 2, 3],
+    tuple_field = (5, 6, 7, true, ()),
+    struct_field = T {
+    },
+    arr_struct_field = [K {
+        k = Option::Some(32)
+    }, K {
+        k = Option::Some(0)
+    }],
+    enum_field = E::A(())
+}";
+        assert_eq!(&result, expected);
+
+        value.flatten_option();
+
+        let result = value.accept(&mut visitor);
+        let expected = "S {
     u8_field = 32,
     arr_field = [1, 2, 3],
     tuple_field = (5, 6, 7, true, ()),
     struct_field = T {
     },
-    arr_struct_field = [T {
+    arr_struct_field = [K {
+        k = 32
     }, K {
         k = 0
     }],

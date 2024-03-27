@@ -264,11 +264,26 @@ impl SQLTableBuilder {
                         name.as_str().to_capitalized()
                     ))]);
 
+                    // The type argument [0] of Option<T> is the type T
+                    let inner_inner_type: &TypeApplication =
+                        &inner_type.type_arguments.as_ref().unwrap()[0];
+                    let inner_inner_decl: &TypeDeclaration =
+                        self.abi.types.get(&inner_inner_type.type_id).unwrap();
+                    let inner_inner_type = inner_inner_decl
+                        .type_field
+                        .strip_prefix("enum ")
+                        .or(inner_inner_decl.type_field.strip_prefix("struct "))
+                        .unwrap_or(&inner_inner_decl.type_field);
+
                     if !self.tables.contains(&table_name.to_string()) {
                         let columns = vec![
-                            Self::column("id", sql::DataType::Int(None)),
+                            Self::pk_column(),
                             Self::column(
-                                &format!("{}_id", struct_name.as_ref().unwrap().to_snake()),
+                                &format!("\"{}Id\"", struct_name.as_ref().unwrap()),
+                                sql::DataType::Int(None),
+                            ),
+                            Self::column(
+                                &format!("\"{}Id\"", inner_inner_type),
                                 sql::DataType::Int(None),
                             ),
                         ];
@@ -278,8 +293,8 @@ impl SQLTableBuilder {
                         let constraints = vec![sql::TableConstraint::ForeignKey {
                             name: None, // sql::Ident::new("value"),
                             columns: vec![sql::Ident::new(&format!(
-                                "{}_id",
-                                struct_name.as_ref().unwrap().to_snake()
+                                "\"{}Id\"",
+                                struct_name.as_ref().unwrap()
                             ))],
                             foreign_table: sql::ObjectName(vec![foreign_table_ident]),
                             referred_columns: vec![sql::Ident::new("id")],
