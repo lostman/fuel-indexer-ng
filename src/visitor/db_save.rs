@@ -257,6 +257,7 @@ impl Visitor for SaveStmtBuilder {
         variant: &str,
         enum_inner_value: &Box<SwayValue>,
     ) -> Self::Output {
+        #[cfg(debug_assertions)]
         println!("VISIT ENUM: type_name {type_name}, variant {variant}, meta {parent_meta:#?}");
         // if type_name == "Option" {
         //     let mut value = enum_inner_value.clone();
@@ -357,6 +358,7 @@ impl Visitor for SaveStmtBuilder {
                         ((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),
                          (SELECT id from {id_binding_name} AS \"{type_name}Id\"))"
                 );
+                #[cfg(debug_assertions)]
                 println!("{stmt}\n{stmt2}\n{stmt3}\n");
                 // if table_name.as_str() == "Inputs" && parent_type == "Create" {
                 //     panic!()
@@ -445,6 +447,7 @@ impl Visitor for SaveStmtBuilder {
             };
         }
 
+        #[cfg(debug_assertions)]
         println!("VISIT ARRAY: elem_type {elem_type}, meta {parent_meta:?} {result:?}");
 
         // let table_name = &parent_meta.as_ref().unwrap().parent_field.to_capitalized();

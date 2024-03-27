@@ -18,13 +18,19 @@ pub struct ABI {
 }
 
 pub fn print_abi(abi: &ABI) {
+    #[cfg(debug_assertions)]
     println!(">> PARAM_TYPES");
+    #[cfg(debug_assertions)]
     println!("{:#?}", abi.param_types);
 
+    #[cfg(debug_assertions)]
     println!(">> TYPE_ID_MAP");
+    #[cfg(debug_assertions)]
     println!("{:#?}", abi.type_ids);
 
+    #[cfg(debug_assertions)]
     println!(">> TYPE_MAP");
+    #[cfg(debug_assertions)]
     println!("{:#?}", abi.types);
 }
 
@@ -54,6 +60,7 @@ pub fn parse_abi(script_abi_path: &str) -> anyhow::Result<ABI> {
     reader.read_to_string(&mut buf)?;
 
     let program_abi: ProgramABI = serde_json::from_str(&buf)?;
+    #[cfg(debug_assertions)]
     println!(">> ABI:\n{program_abi:#?}");
 
     let type_lookup = program_abi
@@ -92,7 +99,6 @@ pub fn parse_abi(script_abi_path: &str) -> anyhow::Result<ABI> {
         }
         types.insert(type_id, decl.clone());
     }
-    println!("FOOOOO");
 
     // 3. map(type name => type id)
     let mut type_ids = BTreeMap::new();

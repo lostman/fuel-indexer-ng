@@ -79,15 +79,18 @@ async fn run_indexer_script(pool: Pool<Postgres>, script_name: &str, data: Vec<u
     //let prisma_schema = crate::prisma::schema_from_abi(&abi.types);
     //std::fs::write("prisma/prisma/schema.prisma", prisma_schema).unwrap();
 
+    #[cfg(debug_assertions)]
     println!(">> DATABASE SCHEMA");
     let mut db_schema = sql::sql_table_builder::SQLTableBuilder::new(abi.clone());
     db_schema.process_program_abi(&abi);
     for stmt in db_schema.statements() {
+        #[cfg(debug_assertions)]
         println!("{};", stmt);
         let result = sqlx::query(&format!("{stmt};"))
             .execute(&pool)
             .await
             .unwrap();
+        #[cfg(debug_assertions)]
         println!("{result:#?}");
     }
 

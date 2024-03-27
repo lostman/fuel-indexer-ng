@@ -63,6 +63,7 @@ impl SQLTableBuilder {
         self.process_decl(fuel_block_decl.clone());
 
         for decl in abi.types.values() {
+            #[cfg(debug_assertions)]
             println!("PROCESS DECL: {}", decl.type_field);
             self.process_decl(decl.clone())
         }
@@ -121,6 +122,7 @@ impl SQLTableBuilder {
 
     fn process_struct(&mut self, struct_name: &str, struct_fields: &Vec<TypeApplication>) {
         if self.tables.contains(struct_name) {
+            #[cfg(debug_assertions)]
             println!("SKIPPING {struct_name}");
             return;
         };

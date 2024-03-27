@@ -47,7 +47,7 @@ pub fn block_stream(
         for await blocks in stream {
             for block in blocks {
                 let transactions: Vec<sway::Transaction> = block.transactions
-                        .iter()
+                        .into_iter()
                         .map(Into::into)
                         .collect();
                 let block = sway::FuelBlock {

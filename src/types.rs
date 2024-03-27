@@ -1,4 +1,4 @@
-use fuel_core_client::client::schema::tx::transparent_receipt::Receipt as RR;
+use fuel_core_client::client::schema::tx::transparent_receipt::Receipt as TransparentReceipt;
 use fuel_core_client_ext::{FullBlock, OpaqueTransaction};
 use fuel_core_types::fuel_types::canonical::Deserialize;
 
@@ -14,6 +14,8 @@ use fuels::tx::field::{
     BytecodeLength, BytecodeWitnessIndex, Inputs, Outputs, Policies, ReceiptsRoot, Salt, Script,
     ScriptData, ScriptGasLimit, StorageSlots, Witnesses,
 };
+
+use crate::visitor::SwayValue;
 
 // Rust types to map from
 pub mod fuel {
@@ -62,17 +64,17 @@ impl<T: std::fmt::Debug + Clone, const N: usize> VecExt<T, N> for Vec<T> {
 
 impl From<FullBlock> for sway::FuelBlock {
     fn from(block: FullBlock) -> Self {
-        let block_id: fuels::tx::Bytes32 = block.id.clone().into();
+        let block_id: fuels::tx::Bytes32 = block.id.into();
         let block_id = block_id.to_bits256();
         Self {
             block_id,
             height: block.header.height.clone().into(),
-            header: block.header.clone().into(),
+            header: block.header.into(),
             transactions: block
                 .transactions
-                .iter()
+                .into_iter()
                 .map(Into::into)
-                .collect::<Vec<crate::types::sway::Transaction>>()
+                .collect::<Vec<sway::Transaction>>()
                 .vec_to_option_array(),
         }
     }
@@ -93,37 +95,18 @@ impl From<fuel_core_client::client::schema::block::Header> for sway::Header {
     }
 }
 
-impl From<&OpaqueTransaction> for crate::types::sway::Transaction {
-    fn from(tx: &OpaqueTransaction) -> Self {
-        let tx_data: crate::types::fuel::Transaction =
-            crate::types::fuel::Transaction::decode(&mut tx.raw_payload.0 .0.as_slice())
-                .expect("Invalid tx from client");
+impl From<OpaqueTransaction> for sway::Transaction {
+    fn from(opaque_tx: OpaqueTransaction) -> Self {
+        let OpaqueTransaction {
+            raw_payload,
+            receipts,
+            ..
+        } = opaque_tx;
+        let receipts = receipts.unwrap_or_default();
+        let tx = fuel::Transaction::decode(&mut raw_payload.0 .0.as_slice())
+            .expect("Invalid tx from client");
 
-        let tx_extra = crate::types::TxExtra {
-            id: tx.id.0 .0,
-            receipts: vec![], // receipts: tx
-                              //     .receipts
-                              //     .as_ref()
-                              //     .unwrap_or_default()
-                              //     .iter()
-                              //     .map(Into::into)
-                              //     .collect(),
-        };
-
-        (&tx_data, tx_extra).into()
-    }
-}
-
-/// Extra info used for constructing blocks
-pub struct TxExtra {
-    pub id: TxId,
-    pub receipts: Vec<sway::Receipt>,
-}
-
-impl From<(&fuels::tx::FuelTransaction, TxExtra)> for crate::types::sway::Transaction {
-    fn from((tx, tx_data): (&fuels::tx::FuelTransaction, TxExtra)) -> Self {
-        // TODO
-        match tx {
+        match &tx {
             fuels::tx::FuelTransaction::Create(create) => sway::Transaction::Create(create.into()),
             fuels::tx::FuelTransaction::Mint(mint) => sway::Transaction::Mint(mint.into()),
             fuels::tx::FuelTransaction::Script(script) => sway::Transaction::Script(sway::Script {
@@ -157,7 +140,11 @@ impl From<(&fuels::tx::FuelTransaction, TxExtra)> for crate::types::sway::Transa
                         .try_into()
                         .unwrap(),
                 )),
-                receipts: tx_data.receipts.vec_to_option_array(),
+                receipts: receipts
+                    .into_iter()
+                    .map(Into::into)
+                    .collect::<Vec<sway::Receipt>>()
+                    .vec_to_option_array(),
             }),
         }
     }
@@ -388,6 +375,14 @@ impl From<&fuel::OutputContract> for sway::OutputContract {
     }
 }
 
+impl From<TransparentReceipt> for sway::Receipt {
+    fn from(r: TransparentReceipt) -> Self {
+        let fuel_receipt: fuel::Receipt = r.try_into().unwrap();
+        let sway_receipt: sway::Receipt = (&fuel_receipt).into();
+        sway_receipt
+    }
+}
+
 impl From<&fuel::Receipt> for sway::Receipt {
     fn from(receipt: &fuel::Receipt) -> Self {
         match receipt.clone() {
@@ -605,9 +600,3 @@ impl Bytes32Ext for fuel_core_client::client::schema::Bytes32 {
 //         }
 //     }
 // }
-
-impl From<RR> for crate::types::sway::Receipt {
-    fn from(r: RR) -> Self {
-        unimplemented!("{r:#?}")
-    }
-}
