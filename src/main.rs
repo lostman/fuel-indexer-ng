@@ -104,12 +104,33 @@ use futures::StreamExt;
 use sqlx::{Pool, Postgres};
 
 async fn run_block_indexer(pool: Pool<Postgres>, start_block: u32) {
+    let script_name = "block-indexer";
+    let script_path = format!("sway/scripts/{script_name}/out/debug/{script_name}.bin");
+    let abi_path = format!("sway/scripts/{script_name}/out/debug/{script_name}-abi.json");
+    let abi = crate::abi::parse_abi(&abi_path).unwrap();
+    print_abi(&abi);
+
+    #[cfg(debug_assertions)]
+    println!(">> DATABASE SCHEMA");
+    let mut db_schema = sql::sql_table_builder::SQLTableBuilder::new(abi.clone());
+    db_schema.process_program_abi(&abi);
+    for stmt in db_schema.statements() {
+        #[cfg(debug_assertions)]
+        println!("{};", stmt);
+        let result = sqlx::query(&format!("{stmt};"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        #[cfg(debug_assertions)]
+        println!("{result:#?}");
+    }
+
     let client = FuelClient::new("beta-5.fuel.network").unwrap();
     let stream = blocks::encoded_block_stream(client, start_block);
     futures::pin_mut!(stream);
     while let Some(data) = stream.next().await {
         let start = std::time::Instant::now();
-        run_indexer_script(pool.clone(), "block-indexer", data).await;
+        let _receipts = run_script(pool.clone(), abi.clone(), &script_path, data);
         let duration = start.elapsed();
         println!("BLOCK_INDEXER: execution time {duration:?}")
     }
@@ -123,7 +144,7 @@ async fn main() {
     let start_block: (i32,) = sqlx::query_as("select MAX(height) from \"FuelBlock\"")
         .fetch_one(&pool)
         .await
-        .unwrap_or((7_900_000i32,));
+        .unwrap_or((7_992_780i32,));
     let start_block = start_block.0 as u32;
 
     run_block_indexer(pool.clone(), start_block).await;
