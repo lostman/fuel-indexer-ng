@@ -120,12 +120,12 @@ async fn run_block_indexer(pool: Pool<Postgres>, start_block: u32) {
         let result = sqlx::query(&format!("{stmt};"))
             .execute(&pool)
             .await
-            .unwrap();
+            .expect(&format!("Failed to execute SQL statement: {stmt}"));
         #[cfg(debug_assertions)]
         println!("{result:#?}");
     }
 
-    let client = FuelClient::new("beta-5.swayswap.io").unwrap();
+    let client = FuelClient::new("beta-5.fuel.network").unwrap();
     let stream = blocks::encoded_block_stream(client, start_block);
     futures::pin_mut!(stream);
     while let Some(data) = stream.next().await {

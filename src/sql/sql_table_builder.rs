@@ -151,7 +151,7 @@ impl SQLTableBuilder {
             .flatten()
             .collect();
         columns.push(Self::pk_column());
-        // move 'id' column to the front
+        // Move the 'id' column to the front.
         columns.rotate_right(1);
 
         let table_name = sql::ObjectName(vec![sql::Ident::new(format!("\"{struct_name}\""))]);

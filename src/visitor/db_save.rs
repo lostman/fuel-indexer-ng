@@ -2,7 +2,7 @@ use case::CaseExt;
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    hash::Hash,
+    ops::Deref,
 };
 
 use super::{ParentMetadata, SwayValue, Visitor};
@@ -134,6 +134,7 @@ impl Visitor for SaveStmtBuilder {
     fn visit_struct(
         &mut self,
         parent_meta: Option<ParentMetadata>,
+        hash: u64,
         name: &str,
         fields: &[(String, SwayValue)],
     ) -> Self::Output {
@@ -264,12 +265,17 @@ impl Visitor for SaveStmtBuilder {
         // e.g. 1) OutputCoin
         match inner_result {
             Value::Id(value_binding) => {
-                // let hash = parent_meta.as_ref().map(|x| x.parent_hash).unwrap_or(0);
                 let enum_inner_value_hash = {
-                    let mut hasher = std::hash::DefaultHasher::new();
-                    enum_inner_value.hash(&mut hasher);
-                    std::hash::Hasher::finish(&hasher)
+                    match enum_inner_value.deref() {
+                        SwayValue::Struct(_, hash, _, _) => hash,
+                        _ => panic!(""),
+                    }
                 };
+                // let enum_inner_value_hash = {
+                //     let mut hasher = std::hash::DefaultHasher::new();
+                //     enum_inner_value.hash(&mut hasher);
+                //     std::hash::Hasher::finish(&hasher)
+                // };
                 // let parent = parent_meta
                 //     .as_ref()
                 //     .map(|x| x.parent_type.clone())
@@ -408,7 +414,7 @@ impl Visitor for SaveStmtBuilder {
         }
 
         // Visit array elements, gather results.
-        let mut values = vec![];  
+        let mut values = vec![];
         for e in elems {
             values.push(e.accept(self));
         }
@@ -420,8 +426,10 @@ impl Visitor for SaveStmtBuilder {
             if let Some(elem) = elems.first() {
                 elem_type = match elem {
                     SwayValue::Enum(_, type_name, _, _) => type_name.clone(),
-                    SwayValue::Struct(_, type_name, _) => type_name.clone(),
-                    _ => panic!("Array [Option<T>; N] is only supported when T is an enum or a struct.")
+                    SwayValue::Struct(_, _, type_name, _) => type_name.clone(),
+                    _ => panic!(
+                        "Array [Option<T>; N] is only supported when T is an enum or a struct."
+                    ),
                 };
             } else {
                 return Value::None;
@@ -440,12 +448,10 @@ impl Visitor for SaveStmtBuilder {
                 match e.accept(self) {
                     Value::None => (),
                     // e.g. Mint_id_{hash}, Input_id_{hash}, ...
-                    Value::Id(id) => {
-                        values.push(format!(
-                            "((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),
+                    Value::Id(id) => values.push(format!(
+                        "((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),
                               (SELECT id from {id} AS \"{elem_type}Id\"))"
-                        ))
-                    }
+                    )),
                     // e.g. 0u8, 0u256, true, ...
                     Value::Base(x) => values.push(format!(
                         "((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),

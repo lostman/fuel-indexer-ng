@@ -46,10 +46,19 @@ pub struct Script {
     receipts: [Option<receipt::Receipt>; 7],
 }
 
-pub struct Policies {
-    // values: [Option<u64>; 7]
-}
+// pub enum PolicyType {
+//     GasPrice,
+//     WitnessLimit,
+//     Maturity,
+//     MaxFee,
+// }
 
+pub struct Policies {
+    gas_price: u64,
+    witness_limit: u64,
+    maturity: u64,
+    max_fee: u64,
+}
 
 pub enum Input {
     CoinSigned: Coin,

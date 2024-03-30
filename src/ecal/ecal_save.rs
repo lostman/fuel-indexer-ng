@@ -53,6 +53,7 @@ pub fn save<S, Tx>(vm: &mut Interpreter<S, Tx, super::IndexerEcal>, rb: RegId) -
     let new_stmt = visitor.build_stmt();
     #[cfg(debug_assertions)]
     println!(">> NEW SAVE STMT: {new_stmt}");
+    std::fs::write("insert_stmt.sql", &new_stmt).unwrap();
     let generate_duration: std::time::Duration = generate_start.elapsed();
 
     let exec_start = std::time::Instant::now();

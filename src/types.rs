@@ -151,13 +151,14 @@ impl From<OpaqueTransaction> for sway::Transaction {
 }
 
 impl From<&fuel::Policies> for sway::Policies {
-    fn from(_value: &fuel::Policies) -> Self {
-        // use strum::IntoEnumIterator;
+    fn from(policies: &fuel::Policies) -> Self {
         Self {
-            // values: fuel::PolicyType::iter()
-            //     .map(|policy_type| value.get(policy_type).unwrap_or_default())
-            //     .collect::<Vec<_>>()
-            //     .vec_to_option_array(),
+            gas_price: policies.get(fuel::PolicyType::GasPrice).unwrap_or_default(),
+            witness_limit: policies
+                .get(fuel::PolicyType::WitnessLimit)
+                .unwrap_or_default(),
+            maturity: policies.get(fuel::PolicyType::Maturity).unwrap_or_default(),
+            max_fee: policies.get(fuel::PolicyType::MaxFee).unwrap_or_default(),
         }
     }
 }

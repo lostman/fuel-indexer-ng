@@ -24,6 +24,7 @@ pub trait Visitor {
     fn visit_struct(
         &mut self,
         parent_meta: Option<ParentMetadata>,
+        hash: u64,
         name: &str,
         fields: &[(String, SwayValue)],
     ) -> Self::Output;
@@ -77,7 +78,12 @@ pub enum SwayValue {
     // (Type, Elements)
     Vector(Option<ParentMetadata>, String, Vec<SwayValue>),
     // (Name, Fields), e.g. ("S", vec![])
-    Struct(Option<ParentMetadata>, String, Vec<(String, SwayValue)>),
+    Struct(
+        Option<ParentMetadata>,
+        u64,
+        String,
+        Vec<(String, SwayValue)>,
+    ),
     // (Type, Variant, Value), e.g. ("Option", "Some", SwayValue::U8(0u8))
     Enum(Option<ParentMetadata>, String, String, Box<SwayValue>),
     Tuple(Option<ParentMetadata>, Vec<SwayValue>),
@@ -91,7 +97,7 @@ impl SwayValue {
             SwayValue::Base(meta, _) => meta,
             SwayValue::Array(meta, _, _) => meta,
             SwayValue::Vector(meta, _, _) => meta,
-            SwayValue::Struct(meta, _, _) => meta,
+            SwayValue::Struct(meta, _, _, _) => meta,
             SwayValue::Enum(meta, _, _, _) => meta,
             SwayValue::Tuple(meta, _) => meta,
         }
@@ -129,7 +135,7 @@ impl SwayValue {
                     .collect();
                 SwayValue::Tuple(parent_meta, elems)
             }
-            SwayValue::Struct(None, type_name, fields) => {
+            SwayValue::Struct(None, 0u64, type_name, fields) => {
                 let mut with_meta: Vec<(String, SwayValue)> = vec![];
                 for (field_name, field_value) in fields {
                     let meta = ParentMetadata {
@@ -139,7 +145,7 @@ impl SwayValue {
                     };
                     with_meta.push((field_name.clone(), field_value.with_metadata(Some(meta))))
                 }
-                SwayValue::Struct(parent_meta, type_name, with_meta)
+                SwayValue::Struct(parent_meta, hash, type_name, with_meta)
             }
             SwayValue::Enum(None, type_name, variant, inner_value) => {
                 let inner_value = inner_value.with_metadata(parent_meta.clone());
@@ -163,7 +169,7 @@ impl SwayValue {
                 SwayValue::Enum(_, _, _, box_value) => {
                     stack.push(box_value);
                 }
-                SwayValue::Struct(_, _, fields) => {
+                SwayValue::Struct(_, _, _, fields) => {
                     for (_, field_value) in fields.iter_mut() {
                         stack.push(field_value);
                     }
@@ -215,11 +221,12 @@ impl SwayValue {
                     fields.push((field_name, field_value))
                 }
 
-                SwayValue::Struct(None, name, fields.clone())
+                SwayValue::Struct(None, 0, name, fields.clone())
             }
             Token::Enum(enum_selector) => {
                 let (n, variant_token, _) = *enum_selector;
                 // e.g. Transaction::Mint(Mint) => Mint
+                #[cfg(debug_assertions)]
                 println!("{type_decl:?}");
                 let variant_type = type_decl
                     .components
@@ -248,6 +255,7 @@ impl SwayValue {
             }
             Token::Array(xs) => {
                 let (elem_type_name, elems) = Self::new_array_helper(abi, type_decl, xs);
+                #[cfg(debug_assertions)]
                 println!("ARRAY {elem_type_name} {type_decl:?}");
                 // let elems: Vec<SwayValue> = xs
                 //     .into_iter()
@@ -283,8 +291,8 @@ impl SwayValue {
                 BaseValue::U256(value) => visitor.visit_u256(&value),
                 BaseValue::B256(value) => visitor.visit_b256(&value),
             },
-            SwayValue::Struct(parent_meta, name, fields) => {
-                visitor.visit_struct(parent_meta.clone(), &name, fields)
+            SwayValue::Struct(parent_meta, hash, name, fields) => {
+                visitor.visit_struct(parent_meta.clone(), *hash, &name, fields)
             }
             SwayValue::Enum(parent_meta, type_name, variant, value) => {
                 visitor.visit_enum(parent_meta.clone(), &type_name, &variant, value)
