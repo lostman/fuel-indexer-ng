@@ -125,14 +125,14 @@ async fn run_block_indexer(pool: Pool<Postgres>, start_block: u32) {
         println!("{result:#?}");
     }
 
-    let client = FuelClient::new("beta-5.fuel.network").unwrap();
+    let client = FuelClient::new("beta-5.swayswap.io").unwrap();
     let stream = blocks::encoded_block_stream(client, start_block);
     futures::pin_mut!(stream);
     while let Some(data) = stream.next().await {
         let start = std::time::Instant::now();
-        let _receipts = run_script(pool.clone(), abi.clone(), &script_path, data);
+        run_script(pool.clone(), abi.clone(), &script_path, data);
         let duration = start.elapsed();
-        println!("BLOCK_INDEXER: execution time {duration:?}")
+        println!("Block Indexer execution time {duration:?}")
     }
 }
 

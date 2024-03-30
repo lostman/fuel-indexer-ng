@@ -96,7 +96,7 @@ impl Visitor for SaveStmtBuilder {
     type Output = Value;
 
     fn visit_unit(&mut self) -> Self::Output {
-        Value::Base("()".to_string())
+        Value::None
     }
 
     fn visit_bool(&mut self, value: bool) -> Self::Output {
@@ -142,21 +142,9 @@ impl Visitor for SaveStmtBuilder {
         let mut sources: Vec<String> = vec![];
         let mut wheres: Vec<String> = vec![];
         for (field_name, field_value) in fields {
-            match field_value {
-                SwayValue::Array(_, _, _) => (),
-                SwayValue::Vector(_, _, _) => (),
-                SwayValue::Tuple(_, _) => unimplemented!(),
-                SwayValue::Struct(_, _, _) => columns.push(format!("\"{}Id\"", field_name)),
-                SwayValue::Enum(_, _, _, _) => columns.push(format!("\"{}Id\"", field_name)),
-                SwayValue::Base(_, _) => columns.push(format!("\"{}\"", field_name)),
-            }
-
             match field_value.accept(self) {
-                Value::Base(value) => {
-                    wheres.push(format!("\"{field_name}\" = {value}"));
-                    selects.push(value);
-                }
                 Value::Id(id_binding) => {
+                    columns.push(format!("\"{}Id\"", field_name));
                     wheres.push(format!(
                         "\"{field_name}Id\" = (SELECT id FROM {id_binding})"
                     ));
@@ -164,6 +152,11 @@ impl Visitor for SaveStmtBuilder {
                     if !sources.contains(&id_binding) {
                         sources.push(id_binding);
                     }
+                }
+                Value::Base(value) => {
+                    columns.push(format!("\"{}\"", field_name));
+                    wheres.push(format!("\"{field_name}\" = {value}"));
+                    selects.push(value);
                 }
                 Value::None => (),
             }
@@ -259,12 +252,17 @@ impl Visitor for SaveStmtBuilder {
     ) -> Self::Output {
         #[cfg(debug_assertions)]
         println!("VISIT ENUM: type_name {type_name}, variant {variant}, meta {parent_meta:#?}");
-        // if type_name == "Option" {
-        //     let mut value = enum_inner_value.clone();
-        //     value.set_metadata(parent_meta.clone());
-        // }
+        let inner_result = enum_inner_value.accept(self);
+        // For saving values in the database, we can step through Option. If the
+        // value is Option::None, the result is Value::None which indicates that
+        // after visiting this value, there is nothing that needs to be included
+        // in the subsequent statement. If the value is Option::Some(x), then
+        // the result is simply that of
+        if type_name == "Option" {
+            return inner_result;
+        }
         // e.g. 1) OutputCoin
-        match &enum_inner_value.accept(self) {
+        match inner_result {
             Value::Id(value_binding) => {
                 // let hash = parent_meta.as_ref().map(|x| x.parent_hash).unwrap_or(0);
                 let enum_inner_value_hash = {
@@ -365,7 +363,7 @@ impl Visitor for SaveStmtBuilder {
                 // }
                 // Enums are like one element arrays. So an enum INSERT statemnt
                 // is the same as array's, except with a single value.
-                self.enum_assoc_stmts.push_back(stmt3);
+                // self.enum_assoc_stmts.push_back(stmt3);
 
                 //panic!("binding_name {binding_name}, type_name {type_name}, meta {parent_meta:#?}, stmt {stmt3}");
 
@@ -381,10 +379,10 @@ impl Visitor for SaveStmtBuilder {
                 // }
 
                 // return the binding name
-                Value::Id(value_binding.to_string())
+                Value::Id(id_binding_name)
             }
             Value::None => Value::None,
-            Value::Base(b) if b == "()" => Value::Base(b.to_string()),
+            // Value::Base(b) if b == "()" => Value::Base(b.to_string()),
             Value::Base(b) => {
                 panic!("value {b}, variant {variant}, type_name {type_name} {parent_meta:#?}")
             }
@@ -405,231 +403,83 @@ impl Visitor for SaveStmtBuilder {
         elems: &[SwayValue],
     ) -> Self::Output {
         if elem_type == "u8" {
+            // TODO
             return Value::None;
         }
-        let elem_type = elem_type
-            .strip_prefix("enum ")
-            .or(elem_type.strip_prefix("struct "))
-            .expect(&format!("{elem_type}"));
 
-        // panic!("{parent_meta:#?}");
-        // Visit array elements
-        // let result = elems
-        //     .into_iter()
-        //     .map(|e| e.accept(self))
-        //     .filter_map(|v| match v {
-        //         Value::Id(x) => Some(x),
-        //         _ => None,
-        //     })
-        //     .collect::<Vec<String>>();
-
-        let mut result: Vec<String> = vec![];
-        for elem in elems {
-            let inner_binding = match elem {
-                // // Special vase for [Option<T>; N]
-                // SwayValue::Enum(_, type_name, _, value) if type_name == "Option" => {
-                //     println!("ENUM {value:?}");
-                //     match value.accept(self) {
-                //         Value::Id(id_binding) => result.push(id_binding),
-                //         _ => (),
-                //     }
-                // }
-                _ => {
-                    match elem.accept(self) {
-                        Value::Id(id_binding) => {
-                            result.push(id_binding.clone());
-                            // let x = format!("INSERT INTO {id_binding}");
-                            // panic!("{x}");
-                        }
-                        x => (), // panic!("Expected an ID for each value fom the array that was inserted into the database, but got {x:#?} {parent_meta:#?}")
-                    }
-                }
-            };
+        // Visit array elements, gather results.
+        let mut values = vec![];  
+        for e in elems {
+            values.push(e.accept(self));
         }
 
-        #[cfg(debug_assertions)]
-        println!("VISIT ARRAY: elem_type {elem_type}, meta {parent_meta:?} {result:?}");
+        // When saving [Option<T>; N], e.g. [Option<Transaction>; N], we need to
+        // know the Option's inner type.
+        let mut elem_type = elem_type.to_string();
+        if elem_type == "Option" {
+            if let Some(elem) = elems.first() {
+                elem_type = match elem {
+                    SwayValue::Enum(_, type_name, _, _) => type_name.clone(),
+                    SwayValue::Struct(_, type_name, _) => type_name.clone(),
+                    _ => panic!("Array [Option<T>; N] is only supported when T is an enum or a struct.")
+                };
+            } else {
+                return Value::None;
+            }
+        };
 
-        // let table_name = &parent_meta.as_ref().unwrap().parent_field.to_capitalized();
-        // let parent_type = &parent_meta.as_ref().unwrap().parent_type;
+        // And if the array has a parent field, generate a statment that
+        // associates the newly inserted array values with that parent field.
+        if let Some(parent_meta) = parent_meta {
+            let table_name = parent_meta.parent_field.to_capitalized();
+            let parent_type = &parent_meta.parent_type;
+            let parent_hash = &parent_meta.parent_hash;
 
-        // let mut values: Vec<String> = vec![];
-
-        // for binding in result.iter() {
-        //     values.push(format!(
-        //         "((SELECT id FROM TODO AS \"{parent_type}Id\"),
-        //           (SELECT id FROM TODO AS \"{elem_type}Id\"))"
-        //     ))
-        // }
-
-        // let values = values.join(", ");
-
-        // let x = format!(
-        //     "INSERT INTO {table_name} (\"{parent_type}Id\", \"{elem_type}Id\") VALUES {values}"
-        // );
-        // if !result.is_empty() {
-        //     panic!("{x}")
-        // }
-
-        // Generate an INSERT statement that associates array values with the
-        // parent object.
-        // e.g. INSERT INTO "Transactions" ("FuelBlockId", "TransactionId") VALUES
-        //      ((SELECT id FROM FuelBlock_id_{hash} AS "FuelBlockId")
-        //       ,SELECT id FROM Mint_id_{hash} AS "TransactionId")
-
-        /*
-                let mut values: Vec<String> = vec![];
-                let mut column_name = "ABC".to_string();
-                // Step 1) Generate statement chukns from elements of the array.
-                for (i, id_binding) in result.iter().enumerate() {
-                    match &elems[i] {
-                        SwayValue::Enum(_, enum_type, _, value) => {
-                            // Special case for [Option<T>; N] which we use to simulate Vec<T>
-                            if enum_type == "Option" {
-                                // Unwrap the Option, i.e. pull information out of
-                                // contained value.
-                                match &**value {
-                                    // e.g. "Witness"
-                                    SwayValue::Struct(_, struct_name, fields) => {
-                                        column_name = struct_name.clone();
-                                        // let hash = {
-                                        //     let mut hasher = std::hash::DefaultHasher::new();
-                                        //     elems[i].hash(&mut hasher);
-                                        //     std::hash::Hasher::finish(&hasher)
-                                        // };
-                                        let parent_type_name =
-                                            parent_meta.as_ref().unwrap().parent_type.to_camel();
-                                        let parent_hash = parent_meta.as_ref().unwrap().parent_hash;
-                                        // e.g. ((SELECT id FROM Script_id_{hash} FROM AS "ScriptId"),
-                                        //       (SELECT id FROM Witness_id_{hash} as "WitnessId"))
-                                        values.push(format!(
-                                            "((SELECT id FROM {parent_type_name}_id_{parent_hash} AS \"{parent_type_name}Id\"), (SELECT id FROM {id_binding} AS \"{column_name}Id\"))"
-                                        ));
-                                        // panic!("{}", values.last().unwrap());
-                                    }
-                                    // e.g. "Transaction"
-                                    SwayValue::Enum(_, inner_type, variant, _) => {
-                                        column_name = inner_type.clone();
-                                        column_name = variant.split("::").nth(0).unwrap().to_string();
-                                        // let hash = {
-                                        //     let mut hasher = std::hash::DefaultHasher::new();
-                                        //     elems[i].hash(&mut hasher);
-                                        //     std::hash::Hasher::finish(&hasher)
-                                        // };
-                                        let parent_type_name =
-                                            parent_meta.as_ref().unwrap().parent_type.to_camel();
-                                        let parent_hash = parent_meta.as_ref().unwrap().parent_hash;
-                                        // e.g. ((SELECT id FROM FuelBlock_id_{hash} FROM AS "FuelBlockId"),
-                                        //       (SELECT id FROM Mint_id_{hash} as "TransactionId"))
-                                        values.push(format!(
-                                            "((SELECT id FROM {parent_type_name}_id_{parent_hash} AS \"{parent_type_name}Id\"), (SELECT id FROM {id_binding} AS \"{column_name}Id\"))"
-                                        ));
-
-                                        // Need to prepend "((SELECT id FROM {parent_id}"
-                                        // values.push(format!(
-                                        //     " AS \"{parent_type_name}Id\"), (SELECT id FROM {id_binding} AS \"{column_name}Id\"))"
-                                        // ));
-                                        // panic!("{}", values.last().unwrap());
-                                    }
-                                    // SwayValue::Base(BaseValue::Unit) => {
-                                    //     return Value::Base("()".to_string())
-                                    // }
-                                    _ => panic!(),
-                                }
-                                /*
-                                match &**value {
-                                    SwayValue::Struct(_, struct_name, _) => {
-                                        let r = format!("PARENT {parent_field:?}, STRUCT NAME {struct_name}, ID BINDING {id_binding}");
-                                        println!("FOOBAR ENUM: {elem_type} {enum_type} {r}");
-                                        // struct S { witnesses: Vec<Witness> } => "Witnesses"
-
-                                        // let x = parent_field.as_ref().unwrap();
-                                        let parent_table_name =
-                                            parent_field.as_ref().unwrap().parent_field.to_camel();
-                                        let parent_column_name =
-                                            parent_field.as_ref().unwrap().parent_type.to_camel();
-                                        let hash = parent_field.as_ref().unwrap().parent_hash;
-                                        let stmt = format!(
-                                            "{id_binding}_array_assoc AS
-                                                (INSERT INTO \"{parent_table_name}\"
-                                                    VALUES ((SELECT id FROM {parent_column_name}_id_{hash} AS \"{parent_column_name}Id\"),
-                                                            (SELECT id FROM {id_binding} AS \"{struct_name}Id\")) RETURNING id)");
-                                        // println!("{}", stmt);
-                                        // self.push_stmt(stmt)
-                                    }
-                                    SwayValue::Enum(_, inner_type, variant, _) => {
-                                        column_name = variant.split("::").nth(0).unwrap().to_string();
-                                        // let parent_table_name =
-                                        //     parent_field.clone().unwrap().clone().0.to_camel();
-                                        let parent_type_name =
-                                            parent_field.as_ref().unwrap().parent_type.to_camel();
-                                        // let r = format!(
-                                        //     "INSERT INTO \"{parent_table_name}\" ({parent_column_name}Id, {column_name}Id) ((SELECT FuelBlock_id.id as {parent_column_name}Id), {id_binding}.id as {column_name}Id FROM {id_binding})");
-                                        // println!(
-                                        //     "FOOBAR ENUM: {elem_type} {enum_type} {variant}\nFOOBAR: {r}"
-                                        // );
-
-                                        // let hash = {
-                                        //     let mut hasher = std::hash::DefaultHasher::new();
-                                        //     fields.hash(&mut hasher);
-                                        //     std::hash::Hasher::finish(&hasher)
-                                        // };
-
-                                        let hash = parent_field.as_ref().unwrap().parent_hash;
-
-                                        // TODO: this needs to be able to pull the parent id
-                                        values.push(format!(
-                                            "((SELECT id FROM {parent_type_name}_id_{hash} AS \"{parent_type_name}Id\"), (SELECT id FROM {id_binding} AS \"{column_name}Id\"))"
-                                        ))
-                                    }
-                                    _ => {}
-                                }
-                                */
-
-                                // let hash = parent_field.as_ref().unwrap().parent_hash;
-                                // let result = value.accept(self);
-
-                                // // let parent_table_name =
-                                // //     parent_field.clone().unwrap().clone().0.to_camel();
-                                // let parent_type_name =
-                                //     parent_field.as_ref().unwrap().parent_type.to_camel();
-                                // //  column_name = parent_type_name.to_string(); //variant.split("::").nth(0).unwrap().to_string();
-                                // values.push(format!(
-                                //     "((SELECT id FROM {parent_type_name}_id_{hash} AS \"{parent_type_name}Id\"), (SELECT id FROM {id_binding} AS \"{column_name}Id\"))"
-                                // ))
-                            } else {
-                                panic!()
-                                // let r = format!("INSERT INTO {parent_field_name} (parent_id, transaction_id) (SELECT {parent_id}, {id_binding}.id as transaction_id FROM {id_binding}");
-                                // println!("FOOBAR ENUM: {elem_type} {enum_type} {variant} {r}");
-                            }
-                        }
-                        _ => {
-                            panic!()
-                            // let r = format!("INSERT INTO {parent_field_name} (parent_id, transaction_id) (SELECT {parent_id}, {id_binding}.id as transaction_id FROM {id_binding}");
-                            // println!("FOOBAR: {elem_type} {r}");
-                        }
+            let mut values = vec![];
+            for e in elems {
+                match e.accept(self) {
+                    Value::None => (),
+                    // e.g. Mint_id_{hash}, Input_id_{hash}, ...
+                    Value::Id(id) => {
+                        values.push(format!(
+                            "((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),
+                              (SELECT id from {id} AS \"{elem_type}Id\"))"
+                        ))
                     }
-
-                    // let parent_table_name = parent_field.as_ref().unwrap().parent_field.to_camel();
-                    // let parent_column_name = parent_field.as_ref().unwrap().parent_type.to_camel();
+                    // e.g. 0u8, 0u256, true, ...
+                    Value::Base(x) => values.push(format!(
+                        "((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),
+                          (SELECT {x} AS \"{elem_type}\"))"
+                    )),
                 }
+            }
 
-                if !values.is_empty() {
-                    let e = elems[0].clone();
-                    let parent_meta = e.metadata().clone();
-                    let values = values.join(", ");
-                    let parent_table_name = parent_meta.as_ref().unwrap().parent_field.to_camel();
-                    let parent_column_name = parent_meta.as_ref().unwrap().parent_type.to_camel();
-                    // INSERT INTO "Transactions"
-                    let insert_stmt = format!(
-                            "INSERT INTO \"{parent_table_name}\" (\"{parent_column_name}Id\", \"{column_name}Id\") VALUES {values}"
-                        );
+            if !values.is_empty() {
+                let values = values.join(", ");
+                let stmt = format!(
+                    "INSERT INTO \"{table_name}\"
+                        (\"{parent_type}Id\", \"{elem_type}Id\") VALUES {values}"
+                );
+                self.array_insert_stmts.push_back(stmt);
+            }
+        };
 
-                    println!("FULL_INSERT: {insert_stmt}");
-                    self.array_insert_stmts.push_back(insert_stmt);
-                }
-        */
+        // if let Some(parent_meta) = parent_meta {
+
+        //     let values = vec![]
+        //     for value in results {
+        //         let stmt3 = format!(
+        //             "INSERT INTO \"{table_name}\" (\"{parent_type}Id\", \"{elem_type}Id\") VALUES
+        //                 ((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),
+        //                  (SELECT id from {id_binding_name} AS \"{elem_type}Id\"))"
+        //         );
+        //     }
+        // }
+
         Value::None
+        //     // Generate an array insert statement using the results from above
+        //     INSERT INTO "Transactions" ("FuelBlockId", TransactionId") VALUES ...
+        // }
     }
 
     fn visit_vector(&mut self, elem_type: &str, elems: &[SwayValue]) -> Self::Output {

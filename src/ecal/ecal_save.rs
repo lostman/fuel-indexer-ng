@@ -37,7 +37,7 @@ pub fn save<S, Tx>(vm: &mut Interpreter<S, Tx, super::IndexerEcal>, rb: RegId) -
     #[cfg(debug_assertions)]
     println!("VALUE WO Meta: {value:?}");
 
-    value.flatten_option();
+    // value.flatten_option();
     let value = value.with_metadata(None);
 
     #[cfg(debug_assertions)]

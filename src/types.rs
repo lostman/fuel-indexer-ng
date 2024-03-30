@@ -480,7 +480,7 @@ impl From<&fuel::Receipt> for sway::Receipt {
                 // reason: reason.into(),
                 pc,
                 is,
-                contract_id,
+                contract_id: None,
             }),
 
             fuel::Receipt::TransferOut {
