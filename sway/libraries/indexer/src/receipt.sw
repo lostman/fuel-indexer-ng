@@ -63,8 +63,6 @@ pub struct Panic {
     // reason: PanicInstruction,
     pc: u64,
     is: u64,
-    // #[derivative(PartialEq = "ignore", Hash = "ignore")]
-    // #[canonical(skip)]
     contract_id: Option<ContractId>,
 }
 

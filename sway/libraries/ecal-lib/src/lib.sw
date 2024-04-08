@@ -18,7 +18,7 @@ pub fn read_file_raw(seek: u64, len: u64, path: str) -> raw_slice {
 }
 
 pub fn println(input: String) {
-    let data = (input.as_bytes().buf.ptr(), input.as_bytes().len());
+    let data = (input.as_bytes().ptr(), input.as_bytes().len());
     let ptr = __addr_of(data);
     // r_a=1: println_str ecal
     asm(r_a: 1u64, r_b: ptr, r_c: 0u64, r_d: 0u64) {
@@ -39,7 +39,7 @@ pub fn println_u64(input: u64) {
 
 pub fn type_id(input: str) -> u64 {
     let input = String::from_ascii_str(input);
-    let data = (input.as_bytes().buf.ptr(), input.as_bytes().len());
+    let data = (input.as_bytes().ptr(), input.as_bytes().len());
     let ptr = __addr_of(data);
     // r_a=7: type_id ecal
     asm(r_a: 7u64, r_b: ptr, r_c: 0u64, r_d: 0u64) {

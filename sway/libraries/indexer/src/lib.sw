@@ -24,8 +24,6 @@ pub struct FuelBlock {
     height: u32,
     header: Header,
     transactions: [Option<Transaction>; 7],
-    // temporary, for testing
-    // transaction: Transaction,
 }
 
 pub enum Transaction {
@@ -46,13 +44,6 @@ pub struct Script {
     receipts: [Option<receipt::Receipt>; 7],
 }
 
-// pub enum PolicyType {
-//     GasPrice,
-//     WitnessLimit,
-//     Maturity,
-//     MaxFee,
-// }
-
 pub struct Policies {
     gas_price: u64,
     witness_limit: u64,
@@ -70,8 +61,7 @@ pub enum Input {
     MessageDataPredicate: Message,
 }
 
-pub struct Coin
-{
+pub struct Coin {
     utxo_id: UtxoId,
     owner: Address,
     amount: u64,
@@ -84,8 +74,7 @@ pub struct Coin
     predicate_data: BYTES,
 }
 
-pub struct Message
-{
+pub struct Message {
     /// The sender from the L1 chain.
     sender: Address,
     /// The receiver on the `Fuel` chain.

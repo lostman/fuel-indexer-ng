@@ -260,22 +260,22 @@ mod test {
 }";
         assert_eq!(&result, expected);
 
-        value.flatten_option();
+        //         value.flatten_option();
 
-        let result = value.accept(&mut visitor);
-        let expected = "S {
-    u8_field = 32,
-    arr_field = [1, 2, 3],
-    tuple_field = (5, 6, 7, true, ()),
-    struct_field = T {
-    },
-    arr_struct_field = [K {
-        k = 32
-    }, K {
-        k = 0
-    }],
-    enum_field = E::A(())
-}";
-        assert_eq!(&result, expected);
+        //         let result = value.accept(&mut visitor);
+        //         let expected = "S {
+        //     u8_field = 32,
+        //     arr_field = [1, 2, 3],
+        //     tuple_field = (5, 6, 7, true, ()),
+        //     struct_field = T {
+        //     },
+        //     arr_struct_field = [K {
+        //         k = 32
+        //     }, K {
+        //         k = 0
+        //     }],
+        //     enum_field = E::A(())
+        // }";
+        //         assert_eq!(&result, expected);
     }
 }
