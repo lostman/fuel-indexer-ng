@@ -1,9 +1,6 @@
 use case::CaseExt;
 
-use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    ops::Deref,
-};
+use std::collections::{HashSet, VecDeque};
 
 use super::{ParentMetadata, SwayValue, Visitor};
 
@@ -133,7 +130,7 @@ impl Visitor for SaveStmtBuilder {
 
     fn visit_struct(
         &mut self,
-        parent_meta: Option<ParentMetadata>,
+        parent_meta: &Option<ParentMetadata>,
         hash: u64,
         name: &str,
         fields: &[(String, SwayValue)],
@@ -183,15 +180,6 @@ impl Visitor for SaveStmtBuilder {
             format!("WHERE {}", wheres.join(" AND "))
         };
 
-        // let hash = parent_meta.as_ref().map(|x| x.parent_hash).unwrap_or(0);
-
-        let hash = {
-            let mut hasher = std::hash::DefaultHasher::new();
-            let value = SwayValue::Struct(None, name.to_string(), fields.to_vec());
-            value.hash(&mut hasher);
-            std::hash::Hasher::finish(&hasher)
-        };
-
         let hash = fields
             .iter()
             .next()
@@ -201,14 +189,6 @@ impl Visitor for SaveStmtBuilder {
             .next()
             // For structs with no fields
             .unwrap_or(0u64);
-        //.expect(&format!("{name} {parent_meta:#?}"));
-
-        // TODO
-        // let hash = {
-        //     let hash: &mut usize = self.ids.entry(name.to_string()).or_insert(0);
-        //     *hash += 1;
-        //     *hash
-        // };
 
         let stmt1 = format!(
             "{name}_new_row_struct_{hash} AS
@@ -246,7 +226,7 @@ impl Visitor for SaveStmtBuilder {
 
     fn visit_enum(
         &mut self,
-        parent_meta: Option<ParentMetadata>,
+        parent_meta: &Option<ParentMetadata>,
         type_name: &str,
         variant: &str,
         enum_inner_value: &Box<SwayValue>,
@@ -266,27 +246,18 @@ impl Visitor for SaveStmtBuilder {
         match inner_result {
             Value::Id(value_binding) => {
                 let enum_inner_value_hash = {
-                    match enum_inner_value.deref() {
-                        SwayValue::Struct(_, hash, _, _) => hash,
+                    match **enum_inner_value {
+                        SwayValue::Struct { hash, .. } => hash,
                         _ => panic!(""),
                     }
                 };
-                // let enum_inner_value_hash = {
-                //     let mut hasher = std::hash::DefaultHasher::new();
-                //     enum_inner_value.hash(&mut hasher);
-                //     std::hash::Hasher::finish(&hasher)
-                // };
-                // let parent = parent_meta
-                //     .as_ref()
-                //     .map(|x| x.parent_type.clone())
-                //     .unwrap_or("ZZZ".to_string());
 
                 // e.g. Transaction::Mint => Mint
-                let column_name = variant
-                    .split("::")
-                    .nth(1)
-                    .expect(&format!("{type_name} and {variant}"))
-                    .to_string();
+                let column_name = variant;
+                    // .split("::")
+                    // .nth(1)
+                    // .expect(&format!("{type_name} and {variant}"))
+                    // .to_string();
                 // Step 1:
                 // e.g. INSERT INTO "Transaction" ("MintId") VALUES
                 //          ((SELECT id FROM Mint_id_{hash} AS "MintId"))
@@ -332,15 +303,6 @@ impl Visitor for SaveStmtBuilder {
                 let parent_type = &parent_meta.as_ref().unwrap_or(&def).parent_type;
                 let parent_hash = &parent_meta.as_ref().unwrap_or(&def).parent_hash;
 
-                // Example:
-                // FuelBlock
-                //   [Option<Transaction>] =unwrap_option=> [Transaction]
-                //     enum Transaction::Create
-                //       struct Create
-                //         inputs: [Option<Input>] =unwrap_option=> [Input]
-                //           enum Input::CoinSigned(Coin)
-
-                // So,
                 // 1. SAVE "struct Coin" into table "Coin" as Coin_new_row_{hash} (visit_struct)
                 // 2. GET Coin_id_{hash}
                 // 3. SAVE the **enum** association between "struct Coin" and "Input::CoinSigned" in table "Input" (visit_enum.stmt)
@@ -364,25 +326,6 @@ impl Visitor for SaveStmtBuilder {
                 );
                 #[cfg(debug_assertions)]
                 println!("{stmt}\n{stmt2}\n{stmt3}\n");
-                // if table_name.as_str() == "Inputs" && parent_type == "Create" {
-                //     panic!()
-                // }
-                // Enums are like one element arrays. So an enum INSERT statemnt
-                // is the same as array's, except with a single value.
-                // self.enum_assoc_stmts.push_back(stmt3);
-
-                //panic!("binding_name {binding_name}, type_name {type_name}, meta {parent_meta:#?}, stmt {stmt3}");
-
-                // // Process array inserts, if any
-                // let inserts: Vec<String> = self.array_insert_stmts.pop_front().unwrap_or(vec![]);
-                // let mut result = vec![];
-                // for fragment in inserts {
-                //     result.push(format!("(({binding_name}{fragment}"))
-                // }
-                // if !result.is_empty() {
-                //     let result = result.join(", ");
-                //     panic!("{result}");
-                // }
 
                 // return the binding name
                 Value::Id(id_binding_name)
@@ -404,7 +347,7 @@ impl Visitor for SaveStmtBuilder {
 
     fn visit_array(
         &mut self,
-        parent_meta: Option<ParentMetadata>,
+        parent_meta: &Option<ParentMetadata>,
         elem_type: &str,
         elems: &[SwayValue],
     ) -> Self::Output {
@@ -425,8 +368,8 @@ impl Visitor for SaveStmtBuilder {
         if elem_type == "Option" {
             if let Some(elem) = elems.first() {
                 elem_type = match elem {
-                    SwayValue::Enum(_, type_name, _, _) => type_name.clone(),
-                    SwayValue::Struct(_, _, type_name, _) => type_name.clone(),
+                    SwayValue::Enum { type_name, .. } => type_name.clone(),
+                    SwayValue::Struct { type_name, .. } => type_name.clone(),
                     _ => panic!(
                         "Array [Option<T>; N] is only supported when T is an enum or a struct."
                     ),

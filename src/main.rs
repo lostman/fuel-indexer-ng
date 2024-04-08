@@ -24,15 +24,10 @@ use crate::abi::{print_abi, ABI};
 use crate::ecal::IndexerEcal;
 
 fn run_script(
-    pool: Pool<Postgres>,
-    abi: ABI,
+    client: &mut MemoryClient<IndexerEcal>,
     script_path: &str,
     script_data: Vec<u8>,
 ) -> Vec<Receipt> {
-    let ecal = IndexerEcal { abi, db_pool: pool };
-    let vm: Interpreter<MemoryStorage, Script, IndexerEcal> =
-        Interpreter::with_memory_storage_and_ecal(ecal);
-
     let script: Vec<u8> = {
         let mut file = File::open(script_path)
             .context(script_path.to_string())
@@ -44,7 +39,6 @@ fn run_script(
         contents
     };
 
-    let mut client = MemoryClient::from_txtor(vm.clone().into());
     let consensus_params = ConsensusParameters::standard();
     let tx = TransactionBuilder::script(script, script_data)
         .gas_price(0)
@@ -58,47 +52,47 @@ fn run_script(
     client.receipts().expect("Expected receipts").to_owned()
 }
 
-#[allow(unused)]
-fn run_produce_data(pool: Pool<Postgres>) -> (ABI, Vec<Receipt>) {
-    let abi_path = format!("sway/scripts/produce-data/out/debug/produce-data-abi.json");
-    let abi = crate::abi::parse_abi(&abi_path).unwrap();
+// #[allow(unused)]
+// fn run_produce_data(pool: Pool<Postgres>) -> (ABI, Vec<Receipt>) {
+//     let abi_path = format!("sway/scripts/produce-data/out/debug/produce-data-abi.json");
+//     let abi = crate::abi::parse_abi(&abi_path).unwrap();
 
-    let script_path = "sway/scripts/produce-data/out/debug/produce-data.bin";
-    let script_data: Vec<u8> = fuels::core::codec::calldata!().expect("Failed to encode struct");
-    let receipts = run_script(pool, abi.clone(), script_path, script_data);
-    (abi, receipts)
-}
+//     let script_path = "sway/scripts/produce-data/out/debug/produce-data.bin";
+//     let script_data: Vec<u8> = fuels::core::codec::calldata!().expect("Failed to encode struct");
+//     let receipts = run_script(pool, abi.clone(), script_path, script_data);
+//     (abi, receipts)
+// }
 
-async fn run_indexer_script(pool: Pool<Postgres>, script_name: &str, data: Vec<u8>) {
-    let abi_path = format!("sway/scripts/{script_name}/out/debug/{script_name}-abi.json");
-    let abi = crate::abi::parse_abi(&abi_path).unwrap();
+// async fn run_indexer_script(pool: Pool<Postgres>, script_name: &str, data: Vec<u8>) {
+//     let abi_path = format!("sway/scripts/{script_name}/out/debug/{script_name}-abi.json");
+//     let abi = crate::abi::parse_abi(&abi_path).unwrap();
 
-    print_abi(&abi);
+//     print_abi(&abi);
 
-    // TODO: reenable
-    //let prisma_schema = crate::prisma::schema_from_abi(&abi.types);
-    //std::fs::write("prisma/prisma/schema.prisma", prisma_schema).unwrap();
+//     // TODO: reenable
+//     //let prisma_schema = crate::prisma::schema_from_abi(&abi.types);
+//     //std::fs::write("prisma/prisma/schema.prisma", prisma_schema).unwrap();
 
-    #[cfg(debug_assertions)]
-    println!(">> DATABASE SCHEMA");
-    let mut db_schema = sql::sql_table_builder::SQLTableBuilder::new(abi.clone());
-    db_schema.process_program_abi(&abi);
-    for stmt in db_schema.statements() {
-        #[cfg(debug_assertions)]
-        println!("{};", stmt);
-        let result = sqlx::query(&format!("{stmt};"))
-            .execute(&pool)
-            .await
-            .unwrap();
-        #[cfg(debug_assertions)]
-        println!("{result:#?}");
-    }
+//     #[cfg(debug_assertions)]
+//     println!(">> DATABASE SCHEMA");
+//     let mut db_schema = sql::sql_table_builder::SQLTableBuilder::new(abi.clone());
+//     db_schema.process_program_abi(&abi);
+//     for stmt in db_schema.statements() {
+//         #[cfg(debug_assertions)]
+//         println!("{};", stmt);
+//         let result = sqlx::query(&format!("{stmt};"))
+//             .execute(&pool)
+//             .await
+//             .unwrap();
+//         #[cfg(debug_assertions)]
+//         println!("{result:#?}");
+//     }
 
-    let script_path = format!("sway/scripts/{script_name}/out/debug/{script_name}.bin");
+//     let script_path = format!("sway/scripts/{script_name}/out/debug/{script_name}.bin");
 
-    let _receipts = run_script(pool, abi, &script_path, data);
-    // println!("{receipts:#?}");
-}
+//     let _receipts = run_script(pool, abi, &script_path, data);
+//     // println!("{receipts:#?}");
+// }
 
 use futures::StreamExt;
 use sqlx::{Pool, Postgres};
@@ -124,13 +118,18 @@ async fn run_block_indexer(pool: Pool<Postgres>, start_block: u32) {
         #[cfg(debug_assertions)]
         println!("{result:#?}");
     }
-
-    let client = FuelClient::new("beta-5.fuel.network").unwrap();
-    let stream = blocks::encoded_block_stream(client, start_block);
+    
+    let mut client = {
+        let ecal = IndexerEcal { abi, db_pool: pool };
+        let vm: Interpreter<MemoryStorage, Script, IndexerEcal> =
+            Interpreter::with_memory_storage_and_ecal(ecal);
+        MemoryClient::from_txtor(vm.clone().into())
+    };
+    let stream = blocks::encoded_block_stream("beta-5.fuel.network", start_block);
     futures::pin_mut!(stream);
     while let Some(data) = stream.next().await {
         let start = std::time::Instant::now();
-        run_script(pool.clone(), abi.clone(), &script_path, data);
+        run_script(&mut client, &script_path, data);
         let duration = start.elapsed();
         println!("Block Indexer execution time {duration:?}")
     }

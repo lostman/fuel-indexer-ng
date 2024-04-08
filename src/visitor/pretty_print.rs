@@ -53,7 +53,7 @@ impl Visitor for PrettyPrintVisitor {
 
     fn visit_struct(
         &mut self,
-        parent_meta: Option<ParentMetadata>,
+        parent_meta: &Option<ParentMetadata>,
         hash: u64,
         struct_name: &str,
         fields: &[(String, SwayValue)],
@@ -78,7 +78,7 @@ impl Visitor for PrettyPrintVisitor {
 
     fn visit_enum(
         &mut self,
-        parent_meta: Option<ParentMetadata>,
+        _: &Option<ParentMetadata>,
         type_name: &str,
         variant: &str,
         value: &Box<SwayValue>,
@@ -93,7 +93,7 @@ impl Visitor for PrettyPrintVisitor {
 
     fn visit_array(
         &mut self,
-        _: Option<ParentMetadata>,
+        _: &Option<ParentMetadata>,
         _: &str,
         elems: &[SwayValue],
     ) -> Self::Output {
@@ -117,87 +117,131 @@ mod test {
     #[test]
     fn test() {
         fn some(value: SwayValue) -> SwayValue {
-            SwayValue::Enum(
-                None,
-                "Option".to_string(),
-                "Some".to_string(),
-                Box::new(value),
-            )
+            SwayValue::Enum {
+                metadata: None,
+                type_name: "Option".to_string(),
+                variant: "Some".to_string(),
+                value: Box::new(value),
+            }
         }
 
-        let mut value = SwayValue::Struct(
-            None,
-            "S".to_string(),
-            vec![
+        let value = SwayValue::Struct {
+            metadata: None,
+            hash: 0u64,
+            type_name: "S".to_string(),
+            fields: vec![
                 (
                     "u8_field".to_string(),
-                    some(SwayValue::Base(None, BaseValue::U8(32))),
+                    some(SwayValue::Base {
+                        metadata: None,
+                        value: BaseValue::U8(32),
+                    }),
                 ),
                 (
                     "arr_field".to_string(),
-                    SwayValue::Array(
-                        None,
-                        "u8".to_string(),
-                        vec![
-                            SwayValue::Base(None, BaseValue::U8(1)),
-                            SwayValue::Base(None, BaseValue::U8(2)),
-                            SwayValue::Base(None, BaseValue::U8(3)),
+                    SwayValue::Array {
+                        metadata: None,
+                        elem_type_name: "u8".to_string(),
+                        elems: vec![
+                            SwayValue::Base {
+                                metadata: None,
+                                value: BaseValue::U8(1),
+                            },
+                            SwayValue::Base {
+                                metadata: None,
+                                value: BaseValue::U8(2),
+                            },
+                            SwayValue::Base {
+                                metadata: None,
+                                value: BaseValue::U8(3),
+                            },
                         ],
-                    ),
+                    },
                 ),
                 (
                     "tuple_field".to_string(),
-                    SwayValue::Tuple(
-                        None,
-                        vec![
-                            SwayValue::Base(None, BaseValue::U8(5)),
-                            SwayValue::Base(None, BaseValue::U16(6)),
-                            SwayValue::Base(None, BaseValue::U32(7)),
-                            SwayValue::Base(None, BaseValue::Bool(true)),
-                            SwayValue::Base(None, BaseValue::Unit),
+                    SwayValue::Tuple {
+                        metadata: None,
+                        elems: vec![
+                            SwayValue::Base {
+                                metadata: None,
+                                value: BaseValue::U8(5),
+                            },
+                            SwayValue::Base {
+                                metadata: None,
+                                value: BaseValue::U16(6),
+                            },
+                            SwayValue::Base {
+                                metadata: None,
+                                value: BaseValue::U32(7),
+                            },
+                            SwayValue::Base {
+                                metadata: None,
+                                value: BaseValue::Bool(true),
+                            },
+                            SwayValue::Base {
+                                metadata: None,
+                                value: BaseValue::Unit,
+                            },
                         ],
-                    ),
+                    },
                 ),
                 (
                     "struct_field".to_string(),
-                    SwayValue::Struct(None, "T".to_string(), vec![]),
+                    SwayValue::Struct {
+                        metadata: None,
+                        hash: 0u64,
+                        type_name: "T".to_string(),
+                        fields: vec![],
+                    },
                 ),
                 (
                     "arr_struct_field".to_string(),
-                    SwayValue::Array(
-                        None,
-                        "K".to_string(),
-                        vec![
-                            SwayValue::Struct(
-                                None,
-                                "K".to_string(),
-                                vec![(
+                    SwayValue::Array {
+                        metadata: None,
+                        elem_type_name: "K".to_string(),
+                        elems: vec![
+                            SwayValue::Struct {
+                                metadata: None,
+                                hash: 0u64,
+                                type_name: "K".to_string(),
+                                fields: vec![(
                                     "k".to_string(),
-                                    some(SwayValue::Base(None, BaseValue::U8(32u8))),
+                                    some(SwayValue::Base {
+                                        metadata: None,
+                                        value: BaseValue::U8(32u8),
+                                    }),
                                 )],
-                            ),
-                            SwayValue::Struct(
-                                None,
-                                "K".to_string(),
-                                vec![(
+                            },
+                            SwayValue::Struct {
+                                metadata: None,
+                                hash: 0u64,
+                                type_name: "K".to_string(),
+                                fields: vec![(
                                     "k".to_string(),
-                                    some(SwayValue::Base(None, BaseValue::U8(0u8))),
+                                    some(SwayValue::Base {
+                                        metadata: None,
+                                        value: BaseValue::U8(0u8),
+                                    }),
                                 )],
-                            ),
+                            },
                         ],
-                    ),
+                    },
                 ),
                 (
                     "enum_field".to_string(),
-                    SwayValue::Enum(
-                        None,
-                        "E".to_string(),
-                        "A".to_string(),
-                        Box::new(SwayValue::Base(None, BaseValue::Unit)),
-                    ),
+                    SwayValue::Enum {
+                        metadata: None,
+                        type_name: "E".to_string(),
+                        variant: "A".to_string(),
+                        value: Box::new(SwayValue::Base {
+                            metadata: None,
+                            value: BaseValue::Unit,
+                        }),
+                    },
                 ),
             ],
-        );
+        };
 
         let mut visitor = PrettyPrintVisitor::new();
         let result = value.accept(&mut visitor);

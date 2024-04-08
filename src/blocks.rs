@@ -4,16 +4,15 @@ use fuel_core_client_ext::ClientExt;
 use fuels::core::{codec::ABIEncoder, traits::Tokenizable};
 
 use crate::types::sway;
-use crate::types::sway::FuelBlock;
 use crate::types::{Bytes32Ext, VecExt};
 
 use async_stream::stream;
 
 pub fn encoded_block_stream(
-    client: FuelClient,
+    url: &str,
     start_block: u32,
 ) -> impl futures::Stream<Item = Vec<u8>> {
-    let stream = block_stream(client, start_block);
+    let stream = block_stream(url, start_block);
     stream! {
         for await block in stream {
             yield ABIEncoder::encode(&[block.into_token()])
@@ -24,9 +23,10 @@ pub fn encoded_block_stream(
 }
 
 pub fn block_stream(
-    client: FuelClient,
+    url: &str,
     start_block: u32,
-) -> impl futures::Stream<Item = FuelBlock> {
+) -> impl futures::Stream<Item = sway::FuelBlock> {
+    let client = FuelClient::new(url).unwrap();
     let stream = futures::stream::unfold(
         (client, Some(start_block.to_string())),
         |(client, cursor)| async move {

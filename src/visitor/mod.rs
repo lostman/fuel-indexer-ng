@@ -23,14 +23,14 @@ pub trait Visitor {
     fn visit_b256(&mut self, value: &[u8; 32]) -> Self::Output;
     fn visit_struct(
         &mut self,
-        parent_meta: Option<ParentMetadata>,
+        parent_meta: &Option<ParentMetadata>,
         hash: u64,
         name: &str,
         fields: &[(String, SwayValue)],
     ) -> Self::Output;
     fn visit_enum(
         &mut self,
-        parent_meta: Option<ParentMetadata>,
+        parent_meta: &Option<ParentMetadata>,
         type_name: &str,
         variant: &str,
         value: &Box<SwayValue>,
@@ -38,7 +38,7 @@ pub trait Visitor {
     fn visit_tuple(&mut self, elems: &[SwayValue]) -> Self::Output;
     fn visit_array(
         &mut self,
-        parent_meta: Option<ParentMetadata>,
+        parent_meta: &Option<ParentMetadata>,
         type_name: &str,
         elems: &[SwayValue],
     ) -> Self::Output;
@@ -72,21 +72,40 @@ pub struct ParentMetadata {
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum SwayValue {
-    Base(Option<ParentMetadata>, BaseValue),
-    // (Parent Field (Name, Type), Type, Elements)
-    Array(Option<ParentMetadata>, String, Vec<SwayValue>),
-    // (Type, Elements)
-    Vector(Option<ParentMetadata>, String, Vec<SwayValue>),
-    // (Name, Fields), e.g. ("S", vec![])
-    Struct(
-        Option<ParentMetadata>,
-        u64,
-        String,
-        Vec<(String, SwayValue)>,
-    ),
-    // (Type, Variant, Value), e.g. ("Option", "Some", SwayValue::U8(0u8))
-    Enum(Option<ParentMetadata>, String, String, Box<SwayValue>),
-    Tuple(Option<ParentMetadata>, Vec<SwayValue>),
+    Base {
+        metadata: Option<ParentMetadata>,
+        value: BaseValue,
+    },
+    Array {
+        metadata: Option<ParentMetadata>,
+        // E.g. [T;N] => T
+        elem_type_name: String,
+        elems: Vec<SwayValue>,
+    },
+    Vector {
+        metadata: Option<ParentMetadata>,
+        // E.g. Vec<T> => T
+        elem_type_name: String,
+        elems: Vec<SwayValue>,
+    },
+    Struct {
+        metadata: Option<ParentMetadata>,
+        hash: u64,
+        // E.g. struct S { .. } => S
+        type_name: String,
+        fields: Vec<(String, SwayValue)>,
+    },
+    Enum {
+        metadata: Option<ParentMetadata>,
+        variant: String,
+        // E.g. Transaction::Mint(Mint {..}) => Transaction
+        type_name: String,
+        value: Box<SwayValue>,
+    },
+    Tuple {
+        metadata: Option<ParentMetadata>,
+        elems: Vec<SwayValue>,
+    },
     // StringSlice(StaticStringToken),
     // StringArray(StaticStringToken),
 }
@@ -94,12 +113,12 @@ pub enum SwayValue {
 impl SwayValue {
     pub fn metadata(&self) -> &Option<ParentMetadata> {
         match self {
-            SwayValue::Base(meta, _) => meta,
-            SwayValue::Array(meta, _, _) => meta,
-            SwayValue::Vector(meta, _, _) => meta,
-            SwayValue::Struct(meta, _, _, _) => meta,
-            SwayValue::Enum(meta, _, _, _) => meta,
-            SwayValue::Tuple(meta, _) => meta,
+            SwayValue::Base { metadata, .. } => metadata,
+            SwayValue::Array { metadata, .. } => metadata,
+            SwayValue::Vector { metadata, .. } => metadata,
+            SwayValue::Struct { metadata, .. } => metadata,
+            SwayValue::Enum { metadata, .. } => metadata,
+            SwayValue::Tuple { metadata, .. } => metadata,
         }
     }
 
@@ -110,32 +129,65 @@ impl SwayValue {
             std::hash::Hasher::finish(&hasher)
         };
         match self {
-            SwayValue::Base(None, value) => SwayValue::Base(parent_meta, value),
-            SwayValue::Array(None, type_name, elems) => {
+            SwayValue::Base {
+                metadata: None,
+                value,
+            } => SwayValue::Base {
+                metadata: parent_meta,
+                value,
+            },
+            SwayValue::Array {
+                metadata: None,
+                elem_type_name,
+                elems,
+            } => {
                 assert!(parent_meta.is_some());
                 let elems = elems
                     .into_iter()
                     .map(|value| value.with_metadata(parent_meta.clone()))
                     .collect();
-                SwayValue::Array(parent_meta, type_name, elems)
+                SwayValue::Array {
+                    metadata: parent_meta,
+                    elem_type_name,
+                    elems,
+                }
             }
-            SwayValue::Vector(None, type_name, elems) => {
+            SwayValue::Vector {
+                metadata: None,
+                elem_type_name,
+                elems,
+            } => {
                 assert!(parent_meta.is_some());
                 let elems = elems
                     .into_iter()
                     .map(|value| value.with_metadata(parent_meta.clone()))
                     .collect();
-                SwayValue::Vector(parent_meta, type_name, elems)
+                SwayValue::Vector {
+                    metadata: parent_meta,
+                    elem_type_name,
+                    elems,
+                }
             }
-            SwayValue::Tuple(None, elems) => {
+            SwayValue::Tuple {
+                metadata: None,
+                elems,
+            } => {
                 assert!(parent_meta.is_some());
                 let elems = elems
                     .into_iter()
                     .map(|value| value.with_metadata(parent_meta.clone()))
                     .collect();
-                SwayValue::Tuple(parent_meta, elems)
+                SwayValue::Tuple {
+                    metadata: parent_meta,
+                    elems,
+                }
             }
-            SwayValue::Struct(None, 0u64, type_name, fields) => {
+            SwayValue::Struct {
+                metadata: None,
+                hash: 0u64,
+                type_name,
+                fields,
+            } => {
                 let mut with_meta: Vec<(String, SwayValue)> = vec![];
                 for (field_name, field_value) in fields {
                     let meta = ParentMetadata {
@@ -145,68 +197,110 @@ impl SwayValue {
                     };
                     with_meta.push((field_name.clone(), field_value.with_metadata(Some(meta))))
                 }
-                SwayValue::Struct(parent_meta, hash, type_name, with_meta)
+                SwayValue::Struct {
+                    metadata: parent_meta,
+                    hash,
+                    type_name,
+                    fields: with_meta,
+                }
             }
-            SwayValue::Enum(None, type_name, variant, inner_value) => {
-                let inner_value = inner_value.with_metadata(parent_meta.clone());
-                SwayValue::Enum(parent_meta, type_name, variant, Box::new(inner_value))
+            SwayValue::Enum {
+                metadata: None,
+                type_name,
+                variant,
+                value,
+            } => {
+                let value = value.with_metadata(parent_meta.clone());
+                SwayValue::Enum {
+                    metadata: parent_meta,
+                    type_name,
+                    variant,
+                    value: Box::new(value),
+                }
             }
             x => panic!("Can only add metadata to a value which dosn't have any. Got: {x:#?}"),
         }
     }
 
     /// Flattens `Option` values within this `SwayValue`, removing the `Option` layer.
-    pub fn flatten_option(&mut self) {
-        let mut stack = vec![self];
+    // pub fn flatten_option(&mut self) {
+    //     let mut stack = vec![self];
 
-        while let Some(current) = stack.pop() {
-            match current {
-                SwayValue::Enum(_, type_name, _, box_value) if type_name.ends_with("Option") => {
-                    // Replace `Option` with its contained value.
-                    *current = *box_value.clone();
-                    stack.push(current);
-                }
-                SwayValue::Enum(_, _, _, box_value) => {
-                    stack.push(box_value);
-                }
-                SwayValue::Struct(_, _, _, fields) => {
-                    for (_, field_value) in fields.iter_mut() {
-                        stack.push(field_value);
-                    }
-                }
-                SwayValue::Array(_, _, values) | SwayValue::Vector(_, _, values) => {
-                    for value in values.iter_mut() {
-                        stack.push(value);
-                    }
-                }
-                SwayValue::Tuple(_, values) => {
-                    for value in values.iter_mut() {
-                        stack.push(value);
-                    }
-                }
-                // For other cases, we don't do anything.
-                _ => (),
-            }
-        }
-    }
+    //     while let Some(current) = stack.pop() {
+    //         match current {
+    //             SwayValue::Enum(_, type_name, _, box_value) if type_name.ends_with("Option") => {
+    //                 // Replace `Option` with its contained value.
+    //                 *current = *box_value.clone();
+    //                 stack.push(current);
+    //             }
+    //             SwayValue::Enum(_, _, _, box_value) => {
+    //                 stack.push(box_value);
+    //             }
+    //             SwayValue::Struct(_, _, _, fields) => {
+    //                 for (_, field_value) in fields.iter_mut() {
+    //                     stack.push(field_value);
+    //                 }
+    //             }
+    //             SwayValue::Array(_, _, values) | SwayValue::Vector(_, _, values) => {
+    //                 for value in values.iter_mut() {
+    //                     stack.push(value);
+    //                 }
+    //             }
+    //             SwayValue::Tuple(_, values) => {
+    //                 for value in values.iter_mut() {
+    //                     stack.push(value);
+    //                 }
+    //             }
+    //             // For other cases, we don't do anything.
+    //             _ => (),
+    //         }
+    //     }
+    // }
 
     pub fn new(abi: &ABI, type_id: usize, token: Token) -> SwayValue {
         let type_decl = abi.types.get(&type_id).unwrap();
         match token {
-            Token::Unit => SwayValue::Base(None, BaseValue::Unit),
-            Token::Bool(x) => SwayValue::Base(None, BaseValue::Bool(x)),
-            Token::U8(x) => SwayValue::Base(None, BaseValue::U8(x)),
-            Token::U16(x) => SwayValue::Base(None, BaseValue::U16(x)),
-            Token::U32(x) => SwayValue::Base(None, BaseValue::U32(x)),
-            Token::U64(x) => SwayValue::Base(None, BaseValue::U64(x)),
-            Token::U128(x) => SwayValue::Base(None, BaseValue::U128(x)),
-            Token::U256(x) => SwayValue::Base(None, BaseValue::U256(x)),
-            Token::B256(x) => SwayValue::Base(None, BaseValue::B256(x)),
+            Token::Unit => SwayValue::Base {
+                metadata: None,
+                value: BaseValue::Unit,
+            },
+            Token::Bool(x) => SwayValue::Base {
+                metadata: None,
+                value: BaseValue::Bool(x),
+            },
+            Token::U8(x) => SwayValue::Base {
+                metadata: None,
+                value: BaseValue::U8(x),
+            },
+            Token::U16(x) => SwayValue::Base {
+                metadata: None,
+                value: BaseValue::U16(x),
+            },
+            Token::U32(x) => SwayValue::Base {
+                metadata: None,
+                value: BaseValue::U32(x),
+            },
+            Token::U64(x) => SwayValue::Base {
+                metadata: None,
+                value: BaseValue::U64(x),
+            },
+            Token::U128(x) => SwayValue::Base {
+                metadata: None,
+                value: BaseValue::U128(x),
+            },
+            Token::U256(x) => SwayValue::Base {
+                metadata: None,
+                value: BaseValue::U256(x),
+            },
+            Token::B256(x) => SwayValue::Base {
+                metadata: None,
+                value: BaseValue::B256(x),
+            },
             Token::Struct(toks) => {
                 let decls: Vec<TypeDeclaration> = type_decl.decl_fields(&abi);
                 let comps = type_decl.components.as_ref().unwrap();
 
-                let name = type_decl
+                let type_name = type_decl
                     .type_field
                     .strip_prefix("struct ")
                     .unwrap()
@@ -221,28 +315,31 @@ impl SwayValue {
                     fields.push((field_name, field_value))
                 }
 
-                SwayValue::Struct(None, 0, name, fields.clone())
+                SwayValue::Struct {
+                    metadata: None,
+                    hash: 0,
+                    type_name,
+                    fields,
+                }
             }
             Token::Enum(enum_selector) => {
                 let (n, variant_token, _) = *enum_selector;
                 // e.g. Transaction::Mint(Mint) => Mint
                 #[cfg(debug_assertions)]
                 println!("{type_decl:?}");
-                let variant_type = type_decl
-                    .components
-                    .as_ref()
-                    .expect(&format!("{type_decl:?}"))[n as usize]
-                    .clone();
+                let variant_type = type_decl.components.as_ref().unwrap()[n as usize].clone();
                 let type_name = type_decl
                     .type_field
                     .strip_prefix("enum ")
-                    .expect(&format!("{variant_type:?} {type_decl:?}"))
+                    .unwrap()
                     .to_string();
-                // e.g. Transaction::Mint, Option::None
-                let variant = type_name.clone() + "::" + &variant_type.name;
                 let value = SwayValue::new(&abi, variant_type.type_id, variant_token);
-
-                SwayValue::Enum(None, type_name, variant, Box::new(value))
+                SwayValue::Enum {
+                    metadata: None,
+                    type_name,
+                    variant: variant_type.name,
+                    value: Box::new(value),
+                }
             }
             Token::Tuple(xs) => {
                 let comps = type_decl.components.as_ref().unwrap();
@@ -251,21 +348,26 @@ impl SwayValue {
                     let type_id = comps[i].type_id;
                     elems.push(SwayValue::new(&abi, type_id, tok))
                 }
-                SwayValue::Tuple(None, elems)
+                SwayValue::Tuple {
+                    metadata: None,
+                    elems,
+                }
             }
             Token::Array(xs) => {
                 let (elem_type_name, elems) = Self::new_array_helper(abi, type_decl, xs);
-                #[cfg(debug_assertions)]
-                println!("ARRAY {elem_type_name} {type_decl:?}");
-                // let elems: Vec<SwayValue> = xs
-                //     .into_iter()
-                //     .map(|t| SwayValue::new(abi, elem_type_id, t))
-                //     .collect();
-                SwayValue::Array(None, elem_type_name.to_string(), elems)
+                SwayValue::Array {
+                    metadata: None,
+                    elem_type_name,
+                    elems,
+                }
             }
             Token::Vector(xs) => {
                 let (elem_type_name, elems) = Self::new_array_helper(abi, type_decl, xs);
-                SwayValue::Vector(None, elem_type_name, elems)
+                SwayValue::Vector {
+                    metadata: None,
+                    elem_type_name,
+                    elems,
+                }
             }
             Token::StringSlice(_) => unimplemented!(),
             Token::StringArray(_) => unimplemented!(),
@@ -280,7 +382,7 @@ impl SwayValue {
         T: Visitor,
     {
         match self {
-            SwayValue::Base(_, base) => match *base {
+            SwayValue::Base { value, .. } => match *value {
                 BaseValue::Unit => visitor.visit_unit(),
                 BaseValue::Bool(value) => visitor.visit_bool(value),
                 BaseValue::U8(value) => visitor.visit_u8(value),
@@ -291,19 +393,29 @@ impl SwayValue {
                 BaseValue::U256(value) => visitor.visit_u256(&value),
                 BaseValue::B256(value) => visitor.visit_b256(&value),
             },
-            SwayValue::Struct(parent_meta, hash, name, fields) => {
-                visitor.visit_struct(parent_meta.clone(), *hash, &name, fields)
-            }
-            SwayValue::Enum(parent_meta, type_name, variant, value) => {
-                visitor.visit_enum(parent_meta.clone(), &type_name, &variant, value)
-            }
-            SwayValue::Tuple(parent_meta, values) => visitor.visit_tuple(&values),
-            SwayValue::Array(parent_meta, type_name, values) => {
-                visitor.visit_array(parent_meta.clone(), type_name, values)
-            }
-            SwayValue::Vector(parent_meta, type_name, values) => {
-                visitor.visit_vector(type_name, &values)
-            }
+            SwayValue::Struct {
+                metadata,
+                hash,
+                type_name,
+                fields,
+            } => visitor.visit_struct(metadata, *hash, &type_name, fields),
+            SwayValue::Enum {
+                metadata,
+                type_name,
+                variant,
+                value,
+            } => visitor.visit_enum(metadata, &type_name, &variant, value),
+            SwayValue::Tuple { elems, .. } => visitor.visit_tuple(&elems),
+            SwayValue::Array {
+                metadata,
+                elem_type_name,
+                elems,
+            } => visitor.visit_array(metadata, &elem_type_name, elems),
+            SwayValue::Vector {
+                elem_type_name,
+                elems,
+                ..
+            } => visitor.visit_vector(elem_type_name, &elems),
         }
     }
 
@@ -337,12 +449,12 @@ impl SwayValue {
                     .name
                     .clone();
 
-                elems.push(SwayValue::Enum(
-                    None,
-                    "Option".to_string(),
+                elems.push(SwayValue::Enum {
+                    metadata: None,
+                    type_name: "Option".to_string(),
                     variant,
-                    Box::new(SwayValue::new(&abi, inner_type.type_id, tok)),
-                ));
+                    value: Box::new(SwayValue::new(&abi, inner_type.type_id, tok)),
+                });
                 let inner_decl = abi.types.get(&inner_type.type_id).unwrap();
                 elem_type_name = inner_decl
                     .type_field
