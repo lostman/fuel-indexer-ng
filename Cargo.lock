@@ -1598,34 +1598,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fuel-vm-example"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-stream",
- "case",
- "cynic 3.4.3",
- "datamodel-renderer",
- "fuel-abi-types",
- "fuel-asm 0.45.0",
- "fuel-core-client 0.22.4",
- "fuel-core-client-ext",
- "fuel-core-types 0.22.4",
- "fuel-tx 0.45.0",
- "fuel-vm 0.45.0",
- "fuels",
- "futures",
- "getrandom",
- "hex",
- "psl",
- "serde_json",
- "sqlparser",
- "sqlx",
- "strum",
- "tokio",
-]
-
-[[package]]
 name = "fuels"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3924,6 +3896,34 @@ name = "subtle"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "81cdd64d312baedb58e21336b31bc043b77e01cc99033ce76ef539f78e965ebc"
+
+[[package]]
+name = "sway-indexer"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-stream",
+ "case",
+ "cynic 3.4.3",
+ "datamodel-renderer",
+ "fuel-abi-types",
+ "fuel-asm 0.45.0",
+ "fuel-core-client 0.22.4",
+ "fuel-core-client-ext",
+ "fuel-core-types 0.22.4",
+ "fuel-tx 0.45.0",
+ "fuel-vm 0.45.0",
+ "fuels",
+ "futures",
+ "getrandom",
+ "hex",
+ "psl",
+ "serde_json",
+ "sqlparser",
+ "sqlx",
+ "strum",
+ "tokio",
+]
 
 [[package]]
 name = "syn"
