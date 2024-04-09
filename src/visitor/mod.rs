@@ -31,6 +31,7 @@ pub trait Visitor {
     fn visit_enum(
         &mut self,
         parent_meta: &Option<ParentMetadata>,
+        hash: u64,
         type_name: &str,
         variant: &str,
         value: &Box<SwayValue>,
@@ -97,6 +98,7 @@ pub enum SwayValue {
     },
     Enum {
         metadata: Option<ParentMetadata>,
+        hash: u64,
         variant: String,
         // E.g. Transaction::Mint(Mint {..}) => Transaction
         type_name: String,
@@ -123,7 +125,7 @@ impl SwayValue {
     }
 
     pub fn with_metadata(self, parent_meta: Option<ParentMetadata>) -> SwayValue {
-        let hash = {
+        let self_hash = {
             let mut hasher = std::hash::DefaultHasher::new();
             self.hash(&mut hasher);
             std::hash::Hasher::finish(&hasher)
@@ -193,19 +195,20 @@ impl SwayValue {
                     let meta = ParentMetadata {
                         parent_field: field_name.clone(),
                         parent_type: type_name.clone(),
-                        parent_hash: hash,
+                        parent_hash: self_hash,
                     };
                     with_meta.push((field_name.clone(), field_value.with_metadata(Some(meta))))
                 }
                 SwayValue::Struct {
                     metadata: parent_meta,
-                    hash,
+                    hash: self_hash,
                     type_name,
                     fields: with_meta,
                 }
             }
             SwayValue::Enum {
                 metadata: None,
+                hash: 0u64,
                 type_name,
                 variant,
                 value,
@@ -213,6 +216,7 @@ impl SwayValue {
                 let value = value.with_metadata(parent_meta.clone());
                 SwayValue::Enum {
                     metadata: parent_meta,
+                    hash: self_hash,
                     type_name,
                     variant,
                     value: Box::new(value),
@@ -221,41 +225,6 @@ impl SwayValue {
             x => panic!("Can only add metadata to a value which dosn't have any. Got: {x:#?}"),
         }
     }
-
-    /// Flattens `Option` values within this `SwayValue`, removing the `Option` layer.
-    // pub fn flatten_option(&mut self) {
-    //     let mut stack = vec![self];
-
-    //     while let Some(current) = stack.pop() {
-    //         match current {
-    //             SwayValue::Enum(_, type_name, _, box_value) if type_name.ends_with("Option") => {
-    //                 // Replace `Option` with its contained value.
-    //                 *current = *box_value.clone();
-    //                 stack.push(current);
-    //             }
-    //             SwayValue::Enum(_, _, _, box_value) => {
-    //                 stack.push(box_value);
-    //             }
-    //             SwayValue::Struct(_, _, _, fields) => {
-    //                 for (_, field_value) in fields.iter_mut() {
-    //                     stack.push(field_value);
-    //                 }
-    //             }
-    //             SwayValue::Array(_, _, values) | SwayValue::Vector(_, _, values) => {
-    //                 for value in values.iter_mut() {
-    //                     stack.push(value);
-    //                 }
-    //             }
-    //             SwayValue::Tuple(_, values) => {
-    //                 for value in values.iter_mut() {
-    //                     stack.push(value);
-    //                 }
-    //             }
-    //             // For other cases, we don't do anything.
-    //             _ => (),
-    //         }
-    //     }
-    // }
 
     pub fn new(abi: &ABI, type_id: usize, token: Token) -> SwayValue {
         let type_decl = abi.types.get(&type_id).unwrap();
@@ -336,6 +305,7 @@ impl SwayValue {
                 let value = SwayValue::new(&abi, variant_type.type_id, variant_token);
                 SwayValue::Enum {
                     metadata: None,
+                    hash: 0,
                     type_name,
                     variant: variant_type.name,
                     value: Box::new(value),
@@ -401,10 +371,11 @@ impl SwayValue {
             } => visitor.visit_struct(metadata, *hash, &type_name, fields),
             SwayValue::Enum {
                 metadata,
+                hash,
                 type_name,
                 variant,
                 value,
-            } => visitor.visit_enum(metadata, &type_name, &variant, value),
+            } => visitor.visit_enum(metadata, *hash, &type_name, &variant, value),
             SwayValue::Tuple { elems, .. } => visitor.visit_tuple(&elems),
             SwayValue::Array {
                 metadata,
@@ -451,10 +422,12 @@ impl SwayValue {
 
                 elems.push(SwayValue::Enum {
                     metadata: None,
+                    hash: 0u64,
                     type_name: "Option".to_string(),
-                    variant,
-                    value: Box::new(SwayValue::new(&abi, inner_type.type_id, tok)),
+                    variant: variant.clone(),
+                    value: Box::new(SwayValue::new(&abi, inner_type.type_id, tok.clone())),
                 });
+
                 let inner_decl = abi.types.get(&inner_type.type_id).unwrap();
                 elem_type_name = inner_decl
                     .type_field
@@ -462,7 +435,6 @@ impl SwayValue {
                     .or(inner_decl.type_field.strip_prefix("struct "))
                     .unwrap_or(&inner_decl.type_field)
                     .to_string();
-                // elem_type_name = elem_decl.type_field.clone();
             } else {
                 elems.push(SwayValue::new(&abi, elem_type.type_id, tok));
                 elem_type_name = elem_decl

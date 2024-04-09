@@ -79,6 +79,7 @@ impl Visitor for PrettyPrintVisitor {
     fn visit_enum(
         &mut self,
         _: &Option<ParentMetadata>,
+        _: u64,
         type_name: &str,
         variant: &str,
         value: &Box<SwayValue>,
@@ -119,6 +120,7 @@ mod test {
         fn some(value: SwayValue) -> SwayValue {
             SwayValue::Enum {
                 metadata: None,
+                hash: 0,
                 type_name: "Option".to_string(),
                 variant: "Some".to_string(),
                 value: Box::new(value),
@@ -232,6 +234,7 @@ mod test {
                     "enum_field".to_string(),
                     SwayValue::Enum {
                         metadata: None,
+                        hash: 0,
                         type_name: "E".to_string(),
                         variant: "A".to_string(),
                         value: Box::new(SwayValue::Base {

@@ -102,7 +102,7 @@ impl SQLTableBuilder {
 
             columns.push(ColumnDef {
                 name: sql::quoted_ident(&format!("{}Id", c.name)),
-                data_type: sql::DataType::Int(None),
+                data_type: sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20)),
                 collation: None,
                 options: vec![],
             });
@@ -195,9 +195,10 @@ impl SQLTableBuilder {
             // hex-encoded
             ParamType::B256 => Self::one_column(name, sql::DataType::Text),
             ParamType::U256 => Self::one_column(name, sql::DataType::Text),
-            ParamType::Struct { .. } => {
-                Self::one_column(&format!("{name}Id"), sql::DataType::BigInt(None))
-            }
+            ParamType::Struct { .. } => Self::one_column(
+                &format!("{name}Id"),
+                sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20)),
+            ),
             ParamType::Tuple(elems) => {
                 let mut columns = vec![];
                 for elem in elems.iter() {
@@ -226,7 +227,10 @@ impl SQLTableBuilder {
                             unimplemented!()
                         }
                     } else if y.is_struct() {
-                        Self::one_column(&format!("{name}Id"), sql::DataType::Integer(None))
+                        Self::one_column(
+                            &format!("{name}Id"),
+                            sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20)),
+                        )
                     } else {
                         unimplemented!("{name} {type_application:#?} {type_declaration:#?} {y:#?}")
                     }
@@ -260,6 +264,14 @@ impl SQLTableBuilder {
                         name.as_str().to_capitalized()
                     ))]);
 
+                    // TODO: this will generate Script_receipts for struct Script { receipts }
+                    // but will need changes to db_save.rs
+                    // let table_name = sql::ObjectName(vec![sql::Ident::new(format!(
+                    //     "\"{}{}\"",
+                    //     struct_name.as_ref().unwrap(),
+                    //     name.as_str()
+                    // ))]);
+
                     // The type argument [0] of Option<T> is the type T
                     let inner_inner_type: &TypeApplication =
                         &inner_type.type_arguments.as_ref().unwrap()[0];
@@ -273,14 +285,14 @@ impl SQLTableBuilder {
 
                     if !self.tables.contains(&table_name.to_string()) {
                         let columns = vec![
-                            Self::pk_column(),
+                            Self::pk_column_2(),
                             Self::column(
                                 &format!("\"{}Id\"", struct_name.as_ref().unwrap()),
-                                sql::DataType::Int(None),
+                                sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20)),
                             ),
                             Self::column(
                                 &format!("\"{}Id\"", inner_inner_type),
-                                sql::DataType::Int(None),
+                                sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20)),
                             ),
                         ];
                         let mut foreign_table_ident =
@@ -368,6 +380,18 @@ impl SQLTableBuilder {
 
     // id SERIAL PRIMARY KEY
     fn pk_column() -> sql::ColumnDef {
+        sql::ColumnDef {
+            name: sql::Ident::new("id"),
+            data_type: sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20)),
+            collation: None,
+            options: vec![sql::ColumnOptionDef {
+                name: None,
+                option: sql::ColumnOption::Unique { is_primary: true },
+            }],
+        }
+    }
+
+    fn pk_column_2() -> sql::ColumnDef {
         sql::ColumnDef {
             name: sql::Ident::new("id"),
             data_type: sql::DataType::Custom(

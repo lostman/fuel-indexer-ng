@@ -8,7 +8,6 @@ pub struct SaveStmtBuilder {
     unique_stmts: HashSet<String>,
     stmts: Vec<String>,
     array_insert_stmts: VecDeque<String>,
-    enum_assoc_stmts: VecDeque<String>,
 }
 
 impl SaveStmtBuilder {
@@ -16,58 +15,25 @@ impl SaveStmtBuilder {
         Self {
             stmts: vec![],
             array_insert_stmts: VecDeque::new(),
-            enum_assoc_stmts: VecDeque::new(),
             unique_stmts: HashSet::new(),
         }
     }
 
     pub fn build_stmt(&mut self) -> String {
         self.stmts.extend(self.build_array_inserts());
-        self.stmts.extend(self.build_enum_assoc_inserts());
         let stmts = self.stmts.join(", ");
         // This will not return any rows, but it's a valid SQL statement.
         let noop = "SELECT 1 WHERE FALSE".to_string();
-
-        // A valid SQL statement must follow the WITH clause. It is either an
-        // empty statemnts, or a statement inserting the array elements if the
-        // array is not empty.
-        // let insert_stmt = if self.array_insert_stmts.is_empty() {
-        //     noop
-        // } else {
-        //     self.build_array_inserts(binding_name)
-        // };
-
+        // A valid SQL statement must follow the WITH clause. Hence, noop.
         format!("WITH {stmts} {noop}",)
     }
 
     fn build_array_inserts(&self) -> Vec<String> {
-        // let binding_name_short: String =
-        //     format!("{}_id", binding_name_full.split("_id_").nth(0).unwrap());
-        let inserts = self
-            .array_insert_stmts
-            .clone()
-            .into_iter()
-            // .map(|s| s.replace(&binding_name_short, &binding_name_full))
-            .collect::<Vec<String>>();
+        let inserts = self.array_insert_stmts.iter().collect::<Vec<&String>>();
 
         let mut xs = vec![];
-        for (i, insert) in inserts.iter().enumerate() {
+        for (i, insert) in inserts.into_iter().enumerate() {
             xs.push(format!("ArrInsert_{i} AS ({insert})"))
-        }
-        xs
-    }
-
-    fn build_enum_assoc_inserts(&self) -> Vec<String> {
-        let inserts = self
-            .enum_assoc_stmts
-            .clone()
-            .into_iter()
-            // .map(|s| s.replace(&binding_name_short, &binding_name_full))
-            .collect::<Vec<String>>();
-
-        let mut xs = vec![];
-        for (i, insert) in inserts.iter().enumerate() {
-            xs.push(format!("EnumAssoc_{i} AS ({insert})"))
         }
         xs
     }
@@ -160,8 +126,12 @@ impl Visitor for SaveStmtBuilder {
             }
         }
 
+        selects.push(hash.to_string());
+        selects.rotate_right(1);
         let selects = selects.join(", ");
 
+        columns.push("id".to_string());
+        columns.rotate_right(1);
         let columns = if columns.is_empty() {
             "".to_string()
         } else {
@@ -180,31 +150,22 @@ impl Visitor for SaveStmtBuilder {
             format!("WHERE {}", wheres.join(" AND "))
         };
 
-        let hash = fields
-            .iter()
-            .next()
-            .iter()
-            .filter_map(|(_, v)| v.metadata().as_ref())
-            .map(|m| m.parent_hash)
-            .next()
-            // For structs with no fields
-            .unwrap_or(0u64);
-
         let stmt1 = format!(
-            "{name}_new_row_struct_{hash} AS
+            "{name}_id_{hash} AS
                 (INSERT INTO \"{name}\" {columns}
-                    (SELECT {selects} {sources} WHERE NOT EXISTS
-                        (SELECT 1 FROM \"{name}\" {wheres})) RETURNING id)"
+                    (SELECT {selects} {sources})
+                    ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
+                    RETURNING id)"
         );
         self.push_stmt(stmt1);
 
-        let stmt2 = format!(
-            "{name}_id_{hash} AS
-                (SELECT id from {name}_new_row_struct_{hash}
-                    UNION ALL
-                SELECT id from \"{name}\" {wheres} LIMIT 1)"
-        );
-        self.push_stmt(stmt2);
+        // let stmt2 = format!(
+        //     "{name}_id_{hash} AS
+        //         (SELECT id from {name}_new_row_struct_{hash}
+        //             UNION ALL
+        //         SELECT id from \"{name}\" {wheres} LIMIT 1)"
+        // );
+        // self.push_stmt(stmt2);
 
         let binding_id = format!("{name}_id_{hash}");
 
@@ -227,6 +188,7 @@ impl Visitor for SaveStmtBuilder {
     fn visit_enum(
         &mut self,
         parent_meta: &Option<ParentMetadata>,
+        hash: u64,
         type_name: &str,
         variant: &str,
         enum_inner_value: &Box<SwayValue>,
@@ -245,93 +207,29 @@ impl Visitor for SaveStmtBuilder {
         // e.g. 1) OutputCoin
         match inner_result {
             Value::Id(value_binding) => {
-                let enum_inner_value_hash = {
-                    match **enum_inner_value {
-                        SwayValue::Struct { hash, .. } => hash,
-                        _ => panic!(""),
-                    }
-                };
-
-                // e.g. Transaction::Mint => Mint
-                let column_name = variant;
-                    // .split("::")
-                    // .nth(1)
-                    // .expect(&format!("{type_name} and {variant}"))
-                    // .to_string();
-                // Step 1:
-                // e.g. INSERT INTO "Transaction" ("MintId") VALUES
-                //          ((SELECT id FROM Mint_id_{hash} AS "MintId"))
-                // e.g. Input_new_row_enum_{hash} AS
-                //          INSERT INTO "Input" ("CoinSignedId") VALUES
-                //              ((SELECT id FROM CoinSigned_id_{hash} AS "CoinSignedId"))
+                let binding_name = format!("{type_name}_id_{hash}");
+                // e.g.
+                //   Transaction_id_{hash} AS
+                //     INSERT INTO "Transaction" ("id", "ScriptId") VALUES
+                //       ({hash}, SELECT id FROM Script_id_{hash} AS "ScriptId")
                 let stmt = format!(
-                    "{type_name}_new_row_enum_{enum_inner_value_hash} AS
-                        (INSERT INTO \"{type_name}\" (\"{column_name}Id\")
+                    "{binding_name} AS
+                        (INSERT INTO \"{table_name}\" (\"id\", \"{column_name}Id\")
                         VALUES
-                        ((SELECT id FROM {value_binding} AS \"{column_name}Id\"))
-                        RETURNING id)"
+                        ({hash}, (SELECT id FROM {value_binding} AS \"{column_name}Id\"))
+                        ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
+                        RETURNING id)",
+                    // e.g. Transaction
+                    table_name = type_name,
+                    // e.g. Transaction::Mint => MintId
+                    column_name = variant
                 );
                 self.push_stmt(stmt.clone());
 
-                // Step 2: We can get the ID of the value inserted in Step 1
-                // from here:
-                // e.g. Input_id_{hash} AS
-                //          (SELECT id ... UNION ALL SELECT id ...)
-                let id_binding_name = format!("{type_name}_id_{enum_inner_value_hash}");
-                // TODO
-                let wheres = "".to_string();
-
-                let stmt2 = format!(
-                    "{id_binding_name} AS
-                        (SELECT id from {type_name}_new_row_enum_{enum_inner_value_hash}
-                            UNION ALL
-                        SELECT id from \"{type_name}\" {wheres} LIMIT 1)"
-                );
-                self.push_stmt(stmt2.clone());
-
-                let def = ParentMetadata {
-                    parent_field: "inputs".to_string(),
-                    parent_hash: 1234u64,
-                    parent_type: "Script".to_string(),
-                };
-
-                let table_name = &parent_meta
-                    .as_ref()
-                    .unwrap_or(&def)
-                    .parent_field
-                    .to_capitalized();
-                let parent_type = &parent_meta.as_ref().unwrap_or(&def).parent_type;
-                let parent_hash = &parent_meta.as_ref().unwrap_or(&def).parent_hash;
-
-                // 1. SAVE "struct Coin" into table "Coin" as Coin_new_row_{hash} (visit_struct)
-                // 2. GET Coin_id_{hash}
-                // 3. SAVE the **enum** association between "struct Coin" and "Input::CoinSigned" in table "Input" (visit_enum.stmt)
-                // 4. GET Input_id_{hash}
-                // 5. SAVE the **array** association between the Input_id_{hash} and it's parent type
-                //        INSERT INTO "Inputs" ("ScriptId", "InputId")
-
-                // Script { inputs: Vec<Input> } or Create { inputs: Vec<Input> }
-                //
-                // TODO: Both Script and Create have `inputs` field. Change
-                // schema generator to name the tables ScriptInputs and
-                // CoinInputs accordingly.
-                //
-                // e.g. INSERT INTO "ScriptInputs" ("ScriptId", "InputId") VALUES
-                //         ((SELECT id FROM Script_id_{hash} as "ScriptId"),
-                //          (SELECT id FROM Input_id_{hash} as "InputId"))
-                let stmt3 = format!(
-                    "INSERT INTO \"{table_name}\" (\"{parent_type}Id\", \"{type_name}Id\") VALUES
-                        ((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),
-                         (SELECT id from {id_binding_name} AS \"{type_name}Id\"))"
-                );
-                #[cfg(debug_assertions)]
-                println!("{stmt}\n{stmt2}\n{stmt3}\n");
-
                 // return the binding name
-                Value::Id(id_binding_name)
+                Value::Id(binding_name)
             }
             Value::None => Value::None,
-            // Value::Base(b) if b == "()" => Value::Base(b.to_string()),
             Value::Base(b) => {
                 panic!("value {b}, variant {variant}, type_name {type_name} {parent_meta:#?}")
             }
@@ -413,22 +311,7 @@ impl Visitor for SaveStmtBuilder {
             }
         };
 
-        // if let Some(parent_meta) = parent_meta {
-
-        //     let values = vec![]
-        //     for value in results {
-        //         let stmt3 = format!(
-        //             "INSERT INTO \"{table_name}\" (\"{parent_type}Id\", \"{elem_type}Id\") VALUES
-        //                 ((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),
-        //                  (SELECT id from {id_binding_name} AS \"{elem_type}Id\"))"
-        //         );
-        //     }
-        // }
-
         Value::None
-        //     // Generate an array insert statement using the results from above
-        //     INSERT INTO "Transactions" ("FuelBlockId", TransactionId") VALUES ...
-        // }
     }
 
     fn visit_vector(&mut self, elem_type: &str, elems: &[SwayValue]) -> Self::Output {
