@@ -96,7 +96,7 @@ impl Visitor for SaveStmtBuilder {
 
     fn visit_struct(
         &mut self,
-        parent_meta: &Option<ParentMetadata>,
+        _: &Option<ParentMetadata>,
         hash: u64,
         name: &str,
         fields: &[(String, SwayValue)],
@@ -144,46 +144,19 @@ impl Visitor for SaveStmtBuilder {
             format!("FROM {}", sources.join(", "))
         };
 
-        let wheres = if wheres.is_empty() {
-            "".to_string()
-        } else {
-            format!("WHERE {}", wheres.join(" AND "))
-        };
+        let binding = format!("{name}_id_{hash}");
 
-        let stmt1 = format!(
-            "{name}_id_{hash} AS
+        let stmt = format!(
+            "{binding} AS
                 (INSERT INTO \"{name}\" {columns}
                     (SELECT {selects} {sources})
                     ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
                     RETURNING id)"
         );
-        self.push_stmt(stmt1);
+        self.push_stmt(stmt);
 
-        // let stmt2 = format!(
-        //     "{name}_id_{hash} AS
-        //         (SELECT id from {name}_new_row_struct_{hash}
-        //             UNION ALL
-        //         SELECT id from \"{name}\" {wheres} LIMIT 1)"
-        // );
-        // self.push_stmt(stmt2);
-
-        let binding_id = format!("{name}_id_{hash}");
-
-        Value::Id(binding_id)
+        Value::Id(binding)
     }
-
-    // e.g. saving:
-    // struct Script { outputs: [Option<Output>; 7] }
-
-    // 1. Save struct associated with enum's variant (i.e.) the enum's inner value
-    // INSERT INTO "OutputCoin" ({fields}) SELECT ({values}) RETURNING id
-
-    // 2. Save the enum itself
-    // INSERT INTO "Output" ("CoinId") VALUES (SELECT id FROM OutputCoin_id_{hash}) RETURNING id
-
-    // 3. Save the association to Outputs
-    // INSERT INTO "Outputs" ("ScriptId", "OutputId")
-    //   (SELECT id FROM Script_id as "ScriptId", SELECT id FROM Output_id_{hash} as "OutputId")
 
     fn visit_enum(
         &mut self,
@@ -196,11 +169,9 @@ impl Visitor for SaveStmtBuilder {
         #[cfg(debug_assertions)]
         println!("VISIT ENUM: type_name {type_name}, variant {variant}, meta {parent_meta:#?}");
         let inner_result = enum_inner_value.accept(self);
-        // For saving values in the database, we can step through Option. If the
-        // value is Option::None, the result is Value::None which indicates that
-        // after visiting this value, there is nothing that needs to be included
-        // in the subsequent statement. If the value is Option::Some(x), then
-        // the result is simply that of
+        // Unwrap the Option. If the value is Option::None then the result is
+        // Value::None, which indicates that there is nothing to save. If the
+        // value is Option::Some(x), we return the result of visiting x.
         if type_name == "Option" {
             return inner_result;
         }
@@ -237,10 +208,11 @@ impl Visitor for SaveStmtBuilder {
     }
 
     fn visit_tuple(&mut self, elems: &[SwayValue]) -> Self::Output {
-        for e in elems {
-            e.accept(self);
-        }
-        Value::None
+        unimplemented!()
+        // for e in elems {
+        //     e.accept(self);
+        // }
+        // Value::None
     }
 
     fn visit_array(
@@ -250,7 +222,7 @@ impl Visitor for SaveStmtBuilder {
         elems: &[SwayValue],
     ) -> Self::Output {
         if elem_type == "u8" {
-            // TODO
+            // TODO: hex-encoded string? A value for bytea column?
             return Value::None;
         }
 
@@ -314,14 +286,7 @@ impl Visitor for SaveStmtBuilder {
         Value::None
     }
 
-    fn visit_vector(&mut self, elem_type: &str, elems: &[SwayValue]) -> Self::Output {
-        let mut result: Vec<String> = vec![];
-        for e in elems {
-            match e.accept(self) {
-                Value::Id(id_binding) => result.push(id_binding),
-                x => panic!("Expected an ID for each value fom the array that was inserted into the database, but got {x:#?}")
-            }
-        }
-        Value::None
+    fn visit_vector(&mut self, _elem_type: &str, _elems: &[SwayValue]) -> Self::Output {
+        unimplemented!()
     }
 }
