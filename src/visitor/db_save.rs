@@ -1,5 +1,3 @@
-use case::CaseExt;
-
 use std::collections::{HashSet, VecDeque};
 
 use super::{ParentMetadata, SwayValue, Visitor};
@@ -207,7 +205,7 @@ impl Visitor for SaveStmtBuilder {
         }
     }
 
-    fn visit_tuple(&mut self, elems: &[SwayValue]) -> Self::Output {
+    fn visit_tuple(&mut self, _elems: &[SwayValue]) -> Self::Output {
         unimplemented!()
         // for e in elems {
         //     e.accept(self);

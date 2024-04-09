@@ -7,7 +7,7 @@ use fuels::types::param_types::ParamType;
 
 use crate::extensions::TypeDeclarationExt;
 
-use crate::ABI;
+use crate::abi::ABI;
 
 mod sql {
     pub use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;

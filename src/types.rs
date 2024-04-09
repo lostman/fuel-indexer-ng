@@ -4,18 +4,15 @@ use fuel_core_types::fuel_types::canonical::Deserialize;
 
 use fuels::{
     tx::{
-        field::{InputContract, MintAmount, MintAssetId, OutputContract, TxPointer},
-        AssetId, Bytes32, Receipt, TxId,
+        field::{
+            BytecodeLength, BytecodeWitnessIndex, InputContract, Inputs, MintAmount, MintAssetId,
+            OutputContract, Outputs, Policies, ReceiptsRoot, Salt, Script, ScriptData,
+            ScriptGasLimit, StorageSlots, TxPointer, Witnesses,
+        },
+        AssetId, Bytes32,
     },
     types::Bits256,
 };
-
-use fuels::tx::field::{
-    BytecodeLength, BytecodeWitnessIndex, Inputs, Outputs, Policies, ReceiptsRoot, Salt, Script,
-    ScriptData, ScriptGasLimit, StorageSlots, Witnesses,
-};
-
-use crate::visitor::SwayValue;
 
 // Rust types to map from
 pub mod fuel {
@@ -481,7 +478,7 @@ impl From<&fuel::Receipt> for sway::Receipt {
                 // reason: reason.into(),
                 pc,
                 is,
-                contract_id: None,
+                contract_id,
             }),
 
             fuel::Receipt::TransferOut {

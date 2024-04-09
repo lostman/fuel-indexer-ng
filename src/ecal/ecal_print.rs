@@ -61,7 +61,7 @@ pub fn println<S, Tx>(
 
     // Pretty-print and output the decoded data
     let mut visitor = PrettyPrintVisitor::new();
-    let mut value = SwayValue::new(&vm.ecal_state().abi, type_id as usize, token);
+    let value = SwayValue::new(&vm.ecal_state().abi, type_id as usize, token);
     let result = value.accept(&mut visitor);
     println!("{result}");
 

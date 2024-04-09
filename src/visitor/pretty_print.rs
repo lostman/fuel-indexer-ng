@@ -53,8 +53,8 @@ impl Visitor for PrettyPrintVisitor {
 
     fn visit_struct(
         &mut self,
-        parent_meta: &Option<ParentMetadata>,
-        hash: u64,
+        _: &Option<ParentMetadata>,
+        _: u64,
         struct_name: &str,
         fields: &[(String, SwayValue)],
     ) -> Self::Output {

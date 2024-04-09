@@ -1,14 +1,16 @@
 use fuel_abi_types::abi::program::TypeDeclaration;
 use fuels::types::{enum_variants::EnumVariants, Token};
 
+use crate::abi::ABI;
+
 pub trait TypeDeclarationExt {
     fn struct_or_enum_name(&self) -> Option<String>;
-    fn decl_fields(&self, abi: &crate::ABI) -> Vec<TypeDeclaration>;
+    fn decl_fields(&self, abi: &ABI) -> Vec<TypeDeclaration>;
     fn is_u256(&self) -> bool;
-    fn is_enum(&self) -> bool;
+    // fn is_enum(&self) -> bool;
     fn is_struct(&self) -> bool;
-    fn is_array(&self) -> bool;
-    fn is_u8(&self) -> bool;
+    // fn is_array(&self) -> bool;
+    // fn is_u8(&self) -> bool;
     fn is_option(&self) -> bool;
 }
 
@@ -20,7 +22,7 @@ impl TypeDeclarationExt for TypeDeclaration {
             .map(std::string::ToString::to_string)
     }
 
-    fn decl_fields(&self, abi: &crate::ABI) -> Vec<TypeDeclaration> {
+    fn decl_fields(&self, abi: &ABI) -> Vec<TypeDeclaration> {
         let mut result = vec![];
         for field in self.components.as_ref().unwrap() {
             let field_decl = abi.type_declaration(field.type_id);
@@ -29,9 +31,9 @@ impl TypeDeclarationExt for TypeDeclaration {
         result
     }
 
-    fn is_u8(&self) -> bool {
-        self.type_field == "u8"
-    }
+    // fn is_u8(&self) -> bool {
+    //     self.type_field == "u8"
+    // }
 
     fn is_u256(&self) -> bool {
         self.type_field.starts_with("struct U256")
@@ -41,16 +43,16 @@ impl TypeDeclarationExt for TypeDeclaration {
         self.type_field.starts_with("struct")
     }
 
-    fn is_enum(&self) -> bool {
-        self.type_field.starts_with("enum")
-    }
+    // fn is_enum(&self) -> bool {
+    //     self.type_field.starts_with("enum")
+    // }
 
-    fn is_array(&self) -> bool {
-        self.components
-            .as_ref()
-            .map(|cs| !cs.is_empty() && cs[0].name == "__array_element".to_string())
-            .unwrap_or(false)
-    }
+    // fn is_array(&self) -> bool {
+    //     self.components
+    //         .as_ref()
+    //         .map(|cs| !cs.is_empty() && cs[0].name == "__array_element".to_string())
+    //         .unwrap_or(false)
+    // }
 
     fn is_option(&self) -> bool {
         self.type_field.starts_with("enum Option")
@@ -62,8 +64,8 @@ pub trait TokenExt {
     fn as_enum(&self) -> (u64, Token, EnumVariants);
     fn as_array(&self) -> &Vec<Token>;
     fn is_struct(&self) -> bool;
-    fn is_enum(&self) -> bool;
-    fn is_array(&self) -> bool;
+    // fn is_enum(&self) -> bool;
+    // fn is_array(&self) -> bool;
 }
 
 impl TokenExt for Token {
@@ -98,17 +100,17 @@ impl TokenExt for Token {
         }
     }
 
-    fn is_enum(&self) -> bool {
-        match self {
-            Token::Enum(_) => true,
-            _ => false,
-        }
-    }
+    // fn is_enum(&self) -> bool {
+    //     match self {
+    //         Token::Enum(_) => true,
+    //         _ => false,
+    //     }
+    // }
 
-    fn is_array(&self) -> bool {
-        match self {
-            Token::Array(_) => true,
-            _ => false,
-        }
-    }
+    // fn is_array(&self) -> bool {
+    //     match self {
+    //         Token::Array(_) => true,
+    //         _ => false,
+    //     }
+    // }
 }

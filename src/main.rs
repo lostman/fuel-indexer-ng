@@ -1,6 +1,4 @@
 use anyhow::Context;
-use fuel_core_client::client::FuelClient;
-use fuels::core::traits::Tokenizable;
 use std::{fs::File, io::Read};
 
 use fuel_vm::{
@@ -11,17 +9,8 @@ use fuel_vm::{
     storage::MemoryStorage,
 };
 
-mod abi;
-mod blocks;
-mod ecal;
-mod extensions;
-mod prisma;
-mod sql;
-mod types;
-mod visitor;
-
-use crate::abi::{print_abi, ABI};
-use crate::ecal::IndexerEcal;
+use sway_indexer::abi::print_abi;
+use sway_indexer::ecal::IndexerEcal;
 
 fn run_script(
     client: &mut MemoryClient<IndexerEcal>,
@@ -101,12 +90,12 @@ async fn run_block_indexer(pool: Pool<Postgres>, start_block: u32) {
     let script_name = "block-indexer";
     let script_path = format!("sway/scripts/{script_name}/out/debug/{script_name}.bin");
     let abi_path = format!("sway/scripts/{script_name}/out/debug/{script_name}-abi.json");
-    let abi = crate::abi::parse_abi(&abi_path).unwrap();
+    let abi = sway_indexer::abi::parse_abi(&abi_path).unwrap();
     print_abi(&abi);
 
     #[cfg(debug_assertions)]
     println!(">> DATABASE SCHEMA");
-    let mut db_schema = sql::sql_table_builder::SQLTableBuilder::new(abi.clone());
+    let mut db_schema = sway_indexer::sql::sql_table_builder::SQLTableBuilder::new(abi.clone());
     db_schema.process_program_abi(&abi);
     for stmt in db_schema.statements() {
         #[cfg(debug_assertions)]
@@ -118,14 +107,14 @@ async fn run_block_indexer(pool: Pool<Postgres>, start_block: u32) {
         #[cfg(debug_assertions)]
         println!("{result:#?}");
     }
-    
+
     let mut client = {
         let ecal = IndexerEcal { abi, db_pool: pool };
         let vm: Interpreter<MemoryStorage, Script, IndexerEcal> =
             Interpreter::with_memory_storage_and_ecal(ecal);
         MemoryClient::from_txtor(vm.clone().into())
     };
-    let stream = blocks::encoded_block_stream("beta-5.fuel.network", start_block);
+    let stream = sway_indexer::blocks::encoded_block_stream("beta-5.fuel.network", start_block);
     futures::pin_mut!(stream);
     while let Some(data) = stream.next().await {
         let start = std::time::Instant::now();

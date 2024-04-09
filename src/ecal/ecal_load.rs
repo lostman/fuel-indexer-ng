@@ -4,13 +4,16 @@ use fuel_vm::{
     error::SimpleResult,
     prelude::{Interpreter, MemoryRange},
 };
-use fuels::core::codec::ABIEncoder;
-use fuels::types::param_types::ParamType;
-use fuels::types::Token;
+
+use fuels::{
+    core::codec::ABIEncoder,
+    types::{param_types::ParamType, Token},
+};
 
 use sqlx::{Pool, Postgres, Row};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
+use crate::abi::ABI;
 use crate::extensions::*;
 
 pub fn load<S, Tx>(vm: &mut Interpreter<S, Tx, super::IndexerEcal>, rb: RegId) -> SimpleResult<()> {
@@ -44,7 +47,7 @@ pub fn load<S, Tx>(vm: &mut Interpreter<S, Tx, super::IndexerEcal>, rb: RegId) -
     Ok(())
 }
 
-fn load_any(pool: &Pool<Postgres>, abi: &crate::ABI, struct_name: String, type_id: usize) -> Token {
+fn load_any(pool: &Pool<Postgres>, abi: &ABI, struct_name: String, type_id: usize) -> Token {
     let mut context = HashMap::new();
     let (selects, joins, types) = load_any_rec(abi, HashSet::new(), &mut context, type_id as usize);
     let selects = selects.join(", ");
@@ -94,7 +97,7 @@ fn load_any(pool: &Pool<Postgres>, abi: &crate::ABI, struct_name: String, type_i
     let decl = abi.type_declaration(type_id as usize);
 
     fn convert(
-        abi: &crate::ABI,
+        abi: &ABI,
         index: &mut usize,
         row: &sqlx::postgres::PgRow,
         decl: TypeDeclaration,
@@ -137,7 +140,7 @@ fn load_any(pool: &Pool<Postgres>, abi: &crate::ABI, struct_name: String, type_i
 }
 
 fn load_any_rec(
-    abi: &crate::ABI,
+    abi: &ABI,
     mut unique_joins: HashSet<String>,
     context: &mut HashMap<String, usize>,
     type_id: usize,

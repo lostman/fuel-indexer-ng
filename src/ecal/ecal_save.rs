@@ -5,7 +5,10 @@ use fuel_vm::{
 };
 use fuels::core::codec::ABIDecoder;
 
-use crate::visitor::{db_save, SwayValue};
+use crate::visitor::{
+    db_save::{self, Value},
+    SwayValue,
+};
 
 pub fn save<S, Tx>(vm: &mut Interpreter<S, Tx, super::IndexerEcal>, rb: RegId) -> SimpleResult<()> {
     let start = std::time::Instant::now();
@@ -32,17 +35,7 @@ pub fn save<S, Tx>(vm: &mut Interpreter<S, Tx, super::IndexerEcal>, rb: RegId) -
         .decode(&param_type, data.as_ref())
         .unwrap();
 
-    let mut value = SwayValue::new(&vm.ecal_state().abi, type_id as usize, tokens);
-
-    #[cfg(debug_assertions)]
-    println!("VALUE WO Meta: {value:?}");
-
-    // value.flatten_option();
-    let value = value.with_metadata(None);
-
-    #[cfg(debug_assertions)]
-    println!("VALUE W Meta: {value:?}");
-    use crate::visitor::db_save::Value;
+    let value = SwayValue::new(&vm.ecal_state().abi, type_id as usize, tokens).with_metadata(None);
 
     let generate_start = std::time::Instant::now();
     let mut visitor = db_save::SaveStmtBuilder::new();
@@ -69,54 +62,3 @@ pub fn save<S, Tx>(vm: &mut Interpreter<S, Tx, super::IndexerEcal>, rb: RegId) -
 
     Ok(())
 }
-
-// The structure of the generated statement:
-//
-// WITH
-//  {struct_name}_new_row_{hash} AS (
-//     INSERT INTO {struct_name} (
-//         {field_name_1}, {field_name_2}, ...
-//     ) (
-//         SELECT
-//         {value_1}, {value_2}, ...
-//         WHERE {equality_test}
-//     )
-// )
-//
-// Example:
-//
-// WITH
-//   Header_new_row_9912053318927343077 AS (
-//     INSERT INTO "Header" (
-//       "block_id", "da_height", "transactions_count",
-//       "message_receipt_count", "transactions_root",
-//       "message_receipt_root", "height",
-//       "prev_root"
-//     ) (
-//       SELECT
-//         '22ef24550807414b8a34ceee9a587cc51bfc32b081bcc4c86bea1b64763ff0f5',
-//         5401269,
-//         1,
-//         0,
-//         'bba903a8055d326c44f6a193545789d5ba77c6325990df7635ed483170667e84',
-//         'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-//         6026008,
-//         '3faf85d7f3e373e740ad2ba5f599e4542002ae5635b3e132c8ebac011e8ecc69'
-//       WHERE
-//         NOT EXISTS (
-//           SELECT
-//             1
-//           FROM
-//             "Header"
-//           WHERE
-//             "block_id" = '22ef24550807414b8a34ceee9a587cc51bfc32b081bcc4c86bea1b64763ff0f5'
-//             AND "da_height" = 5401269
-//             AND "transactions_count" = 1
-//             AND "message_receipt_count" = 0
-//             AND "transactions_root" = 'bba903a8055d326c44f6a193545789d5ba77c6325990df7635ed483170667e84'
-//             AND "message_receipt_root" = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
-//             AND "height" = 6026008
-//             AND "prev_root" = '3faf85d7f3e373e740ad2ba5f599e4542002ae5635b3e132c8ebac011e8ecc69'
-//         )
-//     ) RETURNING id
-//   ),

@@ -9,14 +9,16 @@ mod ecal_print;
 mod ecal_save;
 mod ecal_type_id;
 
-const DECODER_CONFIG: DecoderConfig = DecoderConfig {
+use crate::abi::ABI;
+
+pub const DECODER_CONFIG: DecoderConfig = DecoderConfig {
     max_depth: 45,
     max_tokens: 100_000,
 };
 
 #[derive(Debug, Clone)]
 pub struct IndexerEcal {
-    pub abi: crate::ABI,
+    pub abi: ABI,
     pub db_pool: Pool<Postgres>,
 }
 
