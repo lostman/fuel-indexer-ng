@@ -102,7 +102,7 @@ impl SQLTableBuilder {
 
             columns.push(ColumnDef {
                 name: sql::quoted_ident(&format!("{}Id", c.name)),
-                data_type: sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20)),
+                data_type: Self::id_type(),
                 collation: None,
                 options: vec![],
             });
@@ -195,10 +195,7 @@ impl SQLTableBuilder {
             // hex-encoded
             ParamType::B256 => Self::one_column(name, sql::DataType::Text),
             ParamType::U256 => Self::one_column(name, sql::DataType::Text),
-            ParamType::Struct { .. } => Self::one_column(
-                &format!("{name}Id"),
-                sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20)),
-            ),
+            ParamType::Struct { .. } => Self::one_column(&format!("{name}Id"), Self::id_type()),
             ParamType::Tuple(elems) => {
                 let mut columns = vec![];
                 for elem in elems.iter() {
@@ -212,13 +209,14 @@ impl SQLTableBuilder {
             ParamType::Vector(_) => Self::one_column(name, sql::DataType::Bytea),
             ParamType::Enum { .. } => {
                 let type_declaration = self.abi.types.get(&type_application.type_id).unwrap();
-                // Option<_>
                 if type_declaration.type_field == "enum Option" {
-                    let x = &type_application.type_arguments.as_ref().unwrap()[0];
-                    let y = self.abi.types.get(&x.type_id).unwrap();
+                    // Option<T> => T
+                    let inner_type = &type_application.type_arguments.as_ref().unwrap()[0];
+                    let inner_decl = self.abi.types.get(&inner_type.type_id).unwrap();
                     // Option<Vec<_>>
-                    if y.type_field == "struct Vec" {
-                        let z = &x.type_arguments.as_ref().unwrap()[0];
+                    if inner_decl.type_field == "struct Vec" {
+                        // Vec<T> => T
+                        let z = &inner_type.type_arguments.as_ref().unwrap()[0];
                         let z2 = self.abi.types.get(&z.type_id).unwrap();
                         // Special case for Option<Vec<u8>>
                         if z2.type_field == "u8" {
@@ -226,20 +224,16 @@ impl SQLTableBuilder {
                         } else {
                             unimplemented!()
                         }
-                    } else if y.is_struct() {
-                        Self::one_column(
-                            &format!("{name}Id"),
-                            sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20)),
-                        )
+                    // Option<S> for struct S
+                    } else if inner_decl.is_struct() {
+                        Self::one_column(&format!("{name}Id"), Self::id_type())
                     } else {
-                        unimplemented!("{name} {type_application:#?} {type_declaration:#?} {y:#?}")
+                        unimplemented!(
+                            "{name} {type_application:#?} {type_declaration:#?} {inner_decl:#?}"
+                        )
                     }
                 } else {
-                    // panic!("{type_application:#?}{type_declaration:#?}\n{param_type:#?}")
-                    vec![
-                        Self::column(&format!("\"{name}Variant\""), sql::DataType::Int(None)),
-                        Self::column(&format!("\"{name}Id\""), sql::DataType::BigInt(None)),
-                    ]
+                    unimplemented!()
                 }
             }
             ParamType::Array(elem_type, _) => {
@@ -337,34 +331,6 @@ impl SQLTableBuilder {
         }
     }
 
-    // pub enum ParamType {
-    // x   U8,   x
-    // x   U16,  x
-    // x   U32,  x
-    // x   U64,  x
-    // x   U128, x
-    // x   U256, x
-    // x   Bool, x
-    // x   B256, x
-    //     Unit,
-    //     Array(Box<ParamType>, usize),
-    //     Vector(Box<ParamType>),
-    //     StringSlice,
-    //     StringArray(usize),
-    //     Struct {
-    //         fields: Vec<ParamType>,
-    //         generics: Vec<ParamType>,
-    //     },
-    //     Enum {
-    //         variants: EnumVariants,
-    //         generics: Vec<ParamType>,
-    //     },
-    //     Tuple(Vec<ParamType>),
-    //     RawSlice,
-    // x   Bytes,
-    // x   String,
-    // }
-
     fn one_column(name: &str, data_type: sql::DataType) -> Vec<sql::ColumnDef> {
         vec![Self::column(&format!("\"{}\"", name), data_type)]
     }
@@ -378,11 +344,15 @@ impl SQLTableBuilder {
         }
     }
 
+    fn id_type() -> sql::DataType {
+        sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20))
+    }
+
     // id SERIAL PRIMARY KEY
     fn pk_column() -> sql::ColumnDef {
         sql::ColumnDef {
             name: sql::Ident::new("id"),
-            data_type: sql::DataType::Numeric(sql::ExactNumberInfo::Precision(20)),
+            data_type: Self::id_type(),
             collation: None,
             options: vec![sql::ColumnOptionDef {
                 name: None,
