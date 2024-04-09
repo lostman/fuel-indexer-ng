@@ -253,18 +253,10 @@ impl SQLTableBuilder {
                 let inner_type = decl.components.as_ref().unwrap()[0].clone();
                 let inner_decl = self.abi.types.get(&inner_type.type_id).unwrap();
                 if inner_decl.type_field == "enum Option" {
-                    let table_name = sql::ObjectName(vec![sql::Ident::new(format!(
-                        "\"{}\"",
-                        name.as_str().to_capitalized()
-                    ))]);
-
-                    // TODO: this will generate Script_receipts for struct Script { receipts }
-                    // but will need changes to db_save.rs
-                    // let table_name = sql::ObjectName(vec![sql::Ident::new(format!(
-                    //     "\"{}{}\"",
-                    //     struct_name.as_ref().unwrap(),
-                    //     name.as_str()
-                    // ))]);
+                    let table_name = sql::ObjectName(vec![sql::Ident::with_quote(
+                        '"',
+                        format!("{}_{}", struct_name.as_ref().unwrap(), name.as_str()),
+                    )]);
 
                     // The type argument [0] of Option<T> is the type T
                     let inner_inner_type: &TypeApplication =

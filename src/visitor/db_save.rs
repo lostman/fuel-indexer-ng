@@ -252,7 +252,6 @@ impl Visitor for SaveStmtBuilder {
         // And if the array has a parent field, generate a statment that
         // associates the newly inserted array values with that parent field.
         if let Some(parent_meta) = parent_meta {
-            let table_name = parent_meta.parent_field.to_capitalized();
             let parent_type = &parent_meta.parent_type;
             let parent_hash = &parent_meta.parent_hash;
 
@@ -277,7 +276,8 @@ impl Visitor for SaveStmtBuilder {
                 let values = values.join(", ");
                 let stmt = format!(
                     "INSERT INTO \"{table_name}\"
-                        (\"{parent_type}Id\", \"{elem_type}Id\") VALUES {values}"
+                        (\"{parent_type}Id\", \"{elem_type}Id\") VALUES {values}",
+                    table_name = parent_meta.parent_type.clone() + "_" + &parent_meta.parent_field
                 );
                 self.array_insert_stmts.push_back(stmt);
             }

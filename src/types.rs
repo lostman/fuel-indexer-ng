@@ -114,19 +114,19 @@ impl From<OpaqueTransaction> for sway::Transaction {
                 script_bytes: script.script().to_vec().vec_to_option_array(),
                 script_data: script.script_data().to_vec().vec_to_option_array(),
                 policies: script.policies().into(),
-                script_inputs: script
+                inputs: script
                     .inputs()
                     .iter()
                     .map(Into::into)
                     .collect::<Vec<_>>()
                     .vec_to_option_array(),
-                script_outputs: script
+                outputs: script
                     .outputs()
                     .iter()
                     .map(Into::into)
                     .collect::<Vec<_>>()
                     .vec_to_option_array(),
-                script_witnesses: script
+                witnesses: script
                     .witnesses()
                     .iter()
                     .map(Into::into)
@@ -277,25 +277,25 @@ impl From<&fuel::Create> for sway::Create {
             bytecode_length: *value.bytecode_length(),
             bytecode_witness_index: (*value.bytecode_witness_index()).into(),
             policies: value.policies().into(),
-            create_storage_slots: value
+            storage_slots: value
                 .storage_slots()
                 .iter()
                 .map(Into::into)
                 .collect::<Vec<_>>()
                 .vec_to_option_array(),
-            create_inputs: value
+            inputs: value
                 .inputs()
                 .iter()
                 .map(Into::into)
                 .collect::<Vec<_>>()
                 .vec_to_option_array(),
-            create_outputs: value
+            outputs: value
                 .outputs()
                 .iter()
                 .map(Into::into)
                 .collect::<Vec<_>>()
                 .vec_to_option_array(),
-            create_witnesses: value
+            witnesses: value
                 .witnesses()
                 .iter()
                 .map(Into::into)
