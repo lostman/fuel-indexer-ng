@@ -216,10 +216,10 @@ impl SQLTableBuilder {
                     // Option<Vec<_>>
                     if inner_decl.type_field == "struct Vec" {
                         // Vec<T> => T
-                        let z = &inner_type.type_arguments.as_ref().unwrap()[0];
-                        let z2 = self.abi.types.get(&z.type_id).unwrap();
+                        let vec_inner_type = &inner_type.type_arguments.as_ref().unwrap()[0];
+                        let vec_inner_decl = self.abi.types.get(&vec_inner_type.type_id).unwrap();
                         // Special case for Option<Vec<u8>>
-                        if z2.type_field == "u8" {
+                        if vec_inner_decl.type_field == "u8" {
                             Self::one_column(name, sql::DataType::Bytea)
                         } else {
                             unimplemented!()
