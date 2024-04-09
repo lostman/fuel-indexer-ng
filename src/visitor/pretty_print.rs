@@ -60,7 +60,6 @@ impl Visitor for PrettyPrintVisitor {
     ) -> Self::Output {
         self.indent += 4;
 
-        // let comps = decl.components.unwrap();
         let mut result = vec![];
         for (field_name, field_value) in fields.into_iter() {
             result.push(" ".repeat(self.indent) + &field_name + " = " + &field_value.accept(self))
@@ -262,23 +261,5 @@ mod test {
     enum_field = E::A(())
 }";
         assert_eq!(&result, expected);
-
-        //         value.flatten_option();
-
-        //         let result = value.accept(&mut visitor);
-        //         let expected = "S {
-        //     u8_field = 32,
-        //     arr_field = [1, 2, 3],
-        //     tuple_field = (5, 6, 7, true, ()),
-        //     struct_field = T {
-        //     },
-        //     arr_struct_field = [K {
-        //         k = 32
-        //     }, K {
-        //         k = 0
-        //     }],
-        //     enum_field = E::A(())
-        // }";
-        //         assert_eq!(&result, expected);
     }
 }

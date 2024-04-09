@@ -173,8 +173,10 @@ impl Visitor for SaveStmtBuilder {
         if type_name == "Option" {
             return inner_result;
         }
-        // e.g. 1) OutputCoin
+
         match inner_result {
+            // The name under which the result of saving inner value (e.g.
+            // Script) is stored in the SQL CTE.
             Value::Id(value_binding) => {
                 let binding_name = format!("{type_name}_id_{hash}");
                 // e.g.
@@ -195,7 +197,7 @@ impl Visitor for SaveStmtBuilder {
                 );
                 self.push_stmt(stmt.clone());
 
-                // return the binding name
+                // Return the binding name
                 Value::Id(binding_name)
             }
             Value::None => Value::None,
@@ -247,8 +249,7 @@ impl Visitor for SaveStmtBuilder {
             }
         };
 
-        // And if the array has a parent field, generate a statment that
-        // associates the newly inserted array values with that parent field.
+        // Associate array elements with the parent (struct field), if any.
         if let Some(parent_meta) = parent_meta {
             let parent_type = &parent_meta.parent_type;
             let parent_hash = &parent_meta.parent_hash;
