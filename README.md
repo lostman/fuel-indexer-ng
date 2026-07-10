@@ -10,8 +10,11 @@ VM, and expose host-side capabilities through the VM's `ECALL` instruction.
 The central idea is that blockchain data already has a rich algebraic shape:
 blocks contain transactions, transactions contain receipts, receipts and Sway
 types are represented as structs, enums, options, and arrays. This prototype
-decodes those values into a Rust ADT representation and translates them into
-Postgres schemas and SQL Common Table Expression insert graphs.
+decodes those values into a Rust algebraic data type (ADT) representation and
+uses the visitor pattern to translate that tree into SQL Common Table
+Expressions (CTEs). That allows complex nested values to be inserted into
+Postgres as a single statement, without coordinating an application-level
+transaction across many imperative inserts.
 
 ## Status
 
@@ -23,8 +26,8 @@ The repository demonstrates the core architecture:
   `print_any`
 - a Rust host that embeds the Fuel VM and handles `ECALL` operations
 - ABI-driven SQL table generation
-- ADT-to-SQL persistence using CTEs
-- early Prisma schema generation from Fuel ABI types
+- ADT-to-SQL persistence using visitors and CTEs
+- early Prisma schema generation from the same visited data model
 
 Several parts are intentionally incomplete, including generalized filters,
 full `Vec<T>` support, production error handling, migrations, and packaging.
@@ -37,8 +40,8 @@ full `Vec<T>` support, production error handling, migrations, and packaging.
 4. The Rust host intercepts each call through `IndexerEcal`.
 5. `save` decodes VM memory using the script ABI and converts the value into a
    `SwayValue` tree.
-6. Visitors walk the tree to generate table schemas, debug output, or SQL CTE
-   insert statements.
+6. Visitors walk the tree to generate table schemas, debug output, Prisma
+   models, or SQL CTE insert statements.
 7. The generated SQL persists nested structs, enums, and arrays into Postgres.
 
 See [docs/architecture.md](docs/architecture.md) for more detail.
@@ -131,11 +134,17 @@ The prototype intentionally moves complexity out of user-written indexers.
 Instead of generating large Rust/WASM modules, it lets Sway act as the indexing
 language and treats the Rust process as a host runtime.
 
-The most important experiment is the translation from nested ADTs to SQL CTEs.
-A decoded struct or enum tree can be persisted as one compositional SQL
-statement where each CTE returns an ID that later CTEs can reference. This is a
-cleaner fit for nested blockchain values than issuing many imperative inserts
-manually.
+The most important experiment is the visitor-based translation from nested ADTs
+to SQL CTEs. A decoded struct or enum tree can be persisted as one
+compositional SQL statement where each CTE returns an ID that later CTEs can
+reference. This is a cleaner fit for nested blockchain values than issuing many
+imperative inserts manually, and it avoids needing to model persistence as an
+application-level transaction.
+
+The same visitor structure can also target schema generation. In this
+prototype, `src/prisma.rs` explores emitting Prisma models from the decoded ABI
+data model, which would let the project reuse Prisma's ecosystem for query
+tooling, GraphQL, and frontend-facing APIs instead of hand-writing that layer.
 
 ## Limitations
 

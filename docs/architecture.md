@@ -75,11 +75,15 @@ decoded Sway data:
 - vectors
 
 Visitors operate over this tree to keep decoding, formatting, persistence, and
-schema generation separate.
+schema generation separate. That visitor layer is the core abstraction: once a
+Sway value has been decoded into an ADT, different visitors can turn the same
+shape into SQL insert graphs, table definitions, debug output, or Prisma
+models.
 
 ## ADT To SQL
 
-`src/visitor/db_save.rs` contains the core persistence experiment.
+`src/visitor/db_save.rs` contains the core persistence experiment: translating
+Rust ADTs into SQL Common Table Expressions using a visitor over `SwayValue`.
 
 When `ecal_lib::save(value)` is called, the Rust host:
 
@@ -94,7 +98,10 @@ child records by selecting returned IDs from earlier CTEs. Arrays use generated
 join-table insert CTEs.
 
 This makes persistence declarative: the dependency graph is encoded directly in
-the SQL statement instead of in a sequence of manually coordinated inserts.
+the SQL statement instead of in a sequence of manually coordinated inserts. The
+result is that a complex algebraic value can be persisted with one statement,
+without requiring the Rust application to manage a transaction that spans every
+child row, enum variant, and join-table entry.
 
 ## SQL Schema Generation
 
@@ -116,14 +123,15 @@ mapping.
 ## Prisma Direction
 
 `src/prisma.rs` experiments with generating Prisma models from the same ABI
-metadata.
+metadata and ADT visitor approach.
 
 The intended direction is:
 
 1. Sway ABI defines data shape.
-2. Rust derives SQL and Prisma schema from that shape.
-3. Prisma can provide application-level query tooling.
-4. GraphQL or other APIs can be generated from existing ecosystem tools rather
+2. Rust decodes values into `SwayValue`.
+3. Visitors derive SQL CTE inserts and Prisma schema from that shape.
+4. Prisma can provide application-level query tooling.
+5. GraphQL or other APIs can be generated from existing ecosystem tools rather
    than handwritten in the indexer.
 
 ## Data Flow
@@ -137,7 +145,7 @@ Fuel node
   -> ECALL save/load/type_id/print
   -> Rust host decoder
   -> SwayValue visitor
-  -> SQL schema and CTE statements
+  -> SQL schema, CTE statements, and Prisma models
   -> Postgres
 ```
 
