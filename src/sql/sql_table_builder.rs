@@ -91,7 +91,7 @@ impl SQLTableBuilder {
             return;
         }
 
-        // Conumns and tables for variants.
+        // Columns and tables for variants.
         let mut columns = vec![];
 
         columns.push(Self::pk_column());

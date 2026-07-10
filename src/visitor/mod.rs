@@ -222,7 +222,7 @@ impl SwayValue {
                     value: Box::new(value),
                 }
             }
-            x => panic!("Can only add metadata to a value which dosn't have any. Got: {x:#?}"),
+            x => panic!("Can only add metadata to a value which doesn't have any. Got: {x:#?}"),
         }
     }
 

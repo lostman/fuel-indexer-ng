@@ -8,10 +8,7 @@ use crate::types::{Bytes32Ext, VecExt};
 
 use async_stream::stream;
 
-pub fn encoded_block_stream(
-    url: &str,
-    start_block: u32,
-) -> impl futures::Stream<Item = Vec<u8>> {
+pub fn encoded_block_stream(url: &str, start_block: u32) -> impl futures::Stream<Item = Vec<u8>> {
     let stream = block_stream(url, start_block);
     stream! {
         for await block in stream {
@@ -22,10 +19,7 @@ pub fn encoded_block_stream(
     }
 }
 
-pub fn block_stream(
-    url: &str,
-    start_block: u32,
-) -> impl futures::Stream<Item = sway::FuelBlock> {
+pub fn block_stream(url: &str, start_block: u32) -> impl futures::Stream<Item = sway::FuelBlock> {
     let client = FuelClient::new(url).unwrap();
     let stream = futures::stream::unfold(
         (client, Some(start_block.to_string())),
@@ -39,7 +33,7 @@ pub fn block_stream(
             println!("Client::full_blocks request");
             match client.full_blocks(page_req).await {
                 Ok(result) => {
-                    println!("Client::full_blocks reqeust in {:?}", req_start.elapsed());
+                    println!("Client::full_blocks request in {:?}", req_start.elapsed());
                     Some((result.results, (client, result.cursor)))
                 }
                 // HTTP or other error. Keep trying.
