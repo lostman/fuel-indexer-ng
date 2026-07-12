@@ -1,0 +1,14 @@
+/target/
+/insert_stmt.sql
+
+# Sway build outputs
+sway/**/out/
+
+# Prisma / Node.js local state
+prisma/node_modules/
+prisma/.env
+prisma/.env.*
+
+# Local editor and OS files
+.DS_Store
+Thumbs.db

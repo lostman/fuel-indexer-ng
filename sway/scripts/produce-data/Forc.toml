@@ -1,0 +1,8 @@
+[project]
+authors = ["Fuel Labs <contact@fuel.sh>"]
+entry = "main.sw"
+license = "Apache-2.0"
+name = "produce-data"
+
+[dependencies]
+my_contract_lib = { path = "../../libraries/my-contract-lib" }

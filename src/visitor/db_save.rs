@@ -1,0 +1,291 @@
+use std::collections::{HashSet, VecDeque};
+
+use super::{ParentMetadata, SwayValue, Visitor};
+
+pub struct SaveStmtBuilder {
+    unique_stmts: HashSet<String>,
+    stmts: Vec<String>,
+    array_insert_stmts: VecDeque<String>,
+}
+
+impl SaveStmtBuilder {
+    pub fn new() -> Self {
+        Self {
+            stmts: vec![],
+            array_insert_stmts: VecDeque::new(),
+            unique_stmts: HashSet::new(),
+        }
+    }
+
+    pub fn build_stmt(&mut self) -> String {
+        self.stmts.extend(self.build_array_inserts());
+        let stmts = self.stmts.join(", ");
+        // This will not return any rows, but it's a valid SQL statement.
+        let noop = "SELECT 1 WHERE FALSE".to_string();
+        // A valid SQL statement must follow the WITH clause. Hence, noop.
+        format!("WITH {stmts} {noop}",)
+    }
+
+    fn build_array_inserts(&self) -> Vec<String> {
+        let inserts = self.array_insert_stmts.iter().collect::<Vec<&String>>();
+
+        let mut xs = vec![];
+        for (i, insert) in inserts.into_iter().enumerate() {
+            xs.push(format!("ArrInsert_{i} AS ({insert})"))
+        }
+        xs
+    }
+
+    fn push_stmt(&mut self, s: String) {
+        if self.unique_stmts.insert(s.clone()) {
+            self.stmts.push(s);
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Value {
+    // Base value, e.g., 1, "()", "false"
+    Base(String),
+    // ID of a value from another table
+    Id(String),
+    // Returned after visiting an array or a vector
+    None,
+}
+
+impl Visitor for SaveStmtBuilder {
+    type Output = Value;
+
+    fn visit_unit(&mut self) -> Self::Output {
+        Value::None
+    }
+
+    fn visit_bool(&mut self, value: bool) -> Self::Output {
+        Value::Base(format!("{value}"))
+    }
+
+    fn visit_u8(&mut self, value: u8) -> Self::Output {
+        Value::Base(format!("{value}"))
+    }
+
+    fn visit_u16(&mut self, value: u16) -> Self::Output {
+        Value::Base(format!("{value}"))
+    }
+
+    fn visit_u32(&mut self, value: u32) -> Self::Output {
+        Value::Base(format!("{value}"))
+    }
+
+    fn visit_u64(&mut self, value: u64) -> Self::Output {
+        Value::Base(format!("{value}"))
+    }
+
+    fn visit_u128(&mut self, value: u128) -> Self::Output {
+        Value::Base(format!("{value}"))
+    }
+
+    fn visit_u256(&mut self, value: &fuels::types::U256) -> Self::Output {
+        Value::Base(format!("{value}"))
+    }
+
+    fn visit_b256(&mut self, value: &[u8; 32]) -> Self::Output {
+        Value::Base(format!("\'{}\'", hex::encode(value)))
+    }
+
+    fn visit_struct(
+        &mut self,
+        _: &Option<ParentMetadata>,
+        hash: u64,
+        name: &str,
+        fields: &[(String, SwayValue)],
+    ) -> Self::Output {
+        let mut columns: Vec<String> = vec![];
+        let mut selects: Vec<String> = vec![];
+        let mut sources: Vec<String> = vec![];
+        let mut wheres: Vec<String> = vec![];
+        for (field_name, field_value) in fields {
+            match field_value.accept(self) {
+                Value::Id(id_binding) => {
+                    columns.push(format!("\"{}Id\"", field_name));
+                    wheres.push(format!(
+                        "\"{field_name}Id\" = (SELECT id FROM {id_binding})"
+                    ));
+                    selects.push(format!("{id_binding}.id AS {field_name}Id"));
+                    if !sources.contains(&id_binding) {
+                        sources.push(id_binding);
+                    }
+                }
+                Value::Base(value) => {
+                    columns.push(format!("\"{}\"", field_name));
+                    wheres.push(format!("\"{field_name}\" = {value}"));
+                    selects.push(value);
+                }
+                Value::None => (),
+            }
+        }
+
+        selects.push(hash.to_string());
+        selects.rotate_right(1);
+        let selects = selects.join(", ");
+
+        columns.push("id".to_string());
+        columns.rotate_right(1);
+        let columns = if columns.is_empty() {
+            "".to_string()
+        } else {
+            format!("({})", columns.join(", "))
+        };
+
+        let sources = if sources.is_empty() {
+            "".to_string()
+        } else {
+            format!("FROM {}", sources.join(", "))
+        };
+
+        let binding = format!("{name}_id_{hash}");
+
+        let stmt = format!(
+            "{binding} AS
+                (INSERT INTO \"{name}\" {columns}
+                    (SELECT {selects} {sources})
+                    ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
+                    RETURNING id)"
+        );
+        self.push_stmt(stmt);
+
+        Value::Id(binding)
+    }
+
+    fn visit_enum(
+        &mut self,
+        parent_meta: &Option<ParentMetadata>,
+        hash: u64,
+        type_name: &str,
+        variant: &str,
+        enum_inner_value: &Box<SwayValue>,
+    ) -> Self::Output {
+        #[cfg(debug_assertions)]
+        println!("VISIT ENUM: type_name {type_name}, variant {variant}, meta {parent_meta:#?}");
+        let inner_result = enum_inner_value.accept(self);
+        // Unwrap the Option. If the value is Option::None then the result is
+        // Value::None, which indicates that there is nothing to save. If the
+        // value is Option::Some(x), we return the result of visiting x.
+        if type_name == "Option" {
+            return inner_result;
+        }
+
+        match inner_result {
+            // The name under which the result of saving inner value (e.g.
+            // Script) is stored in the SQL CTE.
+            Value::Id(value_binding) => {
+                let binding_name = format!("{type_name}_id_{hash}");
+                // e.g.
+                //   Transaction_id_{hash} AS
+                //     INSERT INTO "Transaction" ("id", "ScriptId") VALUES
+                //       ({hash}, SELECT id FROM Script_id_{hash} AS "ScriptId")
+                let stmt = format!(
+                    "{binding_name} AS
+                        (INSERT INTO \"{table_name}\" (\"id\", \"{column_name}Id\")
+                        VALUES
+                        ({hash}, (SELECT id FROM {value_binding} AS \"{column_name}Id\"))
+                        ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
+                        RETURNING id)",
+                    // e.g. Transaction
+                    table_name = type_name,
+                    // e.g. Transaction::Mint => MintId
+                    column_name = variant
+                );
+                self.push_stmt(stmt.clone());
+
+                // Return the binding name
+                Value::Id(binding_name)
+            }
+            Value::None => Value::None,
+            Value::Base(b) => {
+                panic!("value {b}, variant {variant}, type_name {type_name} {parent_meta:#?}")
+            }
+        }
+    }
+
+    fn visit_tuple(&mut self, _elems: &[SwayValue]) -> Self::Output {
+        unimplemented!()
+        // for e in elems {
+        //     e.accept(self);
+        // }
+        // Value::None
+    }
+
+    fn visit_array(
+        &mut self,
+        parent_meta: &Option<ParentMetadata>,
+        elem_type: &str,
+        elems: &[SwayValue],
+    ) -> Self::Output {
+        if elem_type == "u8" {
+            // TODO: hex-encoded string? A value for bytea column?
+            return Value::None;
+        }
+
+        // Visit array elements, gather results.
+        let mut values = vec![];
+        for e in elems {
+            values.push(e.accept(self));
+        }
+
+        // When saving [Option<T>; N], e.g. [Option<Transaction>; N], we need to
+        // know the Option's inner type.
+        let mut elem_type = elem_type.to_string();
+        if elem_type == "Option" {
+            if let Some(elem) = elems.first() {
+                elem_type = match elem {
+                    SwayValue::Enum { type_name, .. } => type_name.clone(),
+                    SwayValue::Struct { type_name, .. } => type_name.clone(),
+                    _ => panic!(
+                        "Array [Option<T>; N] is only supported when T is an enum or a struct."
+                    ),
+                };
+            } else {
+                return Value::None;
+            }
+        };
+
+        // Associate array elements with the parent (struct field), if any.
+        if let Some(parent_meta) = parent_meta {
+            let parent_type = &parent_meta.parent_type;
+            let parent_hash = &parent_meta.parent_hash;
+
+            let mut values = vec![];
+            for e in elems {
+                match e.accept(self) {
+                    Value::None => (),
+                    // e.g. Mint_id_{hash}, Input_id_{hash}, ...
+                    Value::Id(id) => values.push(format!(
+                        "((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),
+                              (SELECT id from {id} AS \"{elem_type}Id\"))"
+                    )),
+                    // e.g. 0u8, 0u256, true, ...
+                    Value::Base(x) => values.push(format!(
+                        "((SELECT id from {parent_type}_id_{parent_hash} AS \"{parent_type}Id\"),
+                          (SELECT {x} AS \"{elem_type}\"))"
+                    )),
+                }
+            }
+
+            if !values.is_empty() {
+                let values = values.join(", ");
+                let stmt = format!(
+                    "INSERT INTO \"{table_name}\"
+                        (\"{parent_type}Id\", \"{elem_type}Id\") VALUES {values}",
+                    table_name = parent_meta.parent_type.clone() + "_" + &parent_meta.parent_field
+                );
+                self.array_insert_stmts.push_back(stmt);
+            }
+        };
+
+        Value::None
+    }
+
+    fn visit_vector(&mut self, _elem_type: &str, _elems: &[SwayValue]) -> Self::Output {
+        unimplemented!()
+    }
+}
